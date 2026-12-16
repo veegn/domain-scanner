@@ -1,2577 +1,391 @@
 <!DOCTYPE html>
-<html lang="en">
-
+<html lang="en" data-motion="off">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Domain Explorer - High Performance Suite</title>
-    <meta name="description"
-        content="A high-performance domain scanner and queue system. Bulk search, regex matching, and queue management for .xyz, .com and other domains.">
-    <meta name="keywords" content="domain scanner, bulk domain search, xyz domains, domain regex, find domains">
-    <!-- MCP (Model Context Protocol) Discovery for AI Agents -->
-    <link rel="alternate" type="application/json+mcp" href="/mcp" title="Domain Scanner MCP Server">
-    <link rel="mcp-server" href="/mcp">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="description" content="Build domain lists, run bulk registration checks, and follow the results in real time.">
+    <meta name="theme-color" content="#F3ACF0">
     <meta name="mcp-server-url" content="/mcp">
     <meta name="mcp-discovery-endpoint" content="/api/mcp/info">
-
-    <link rel="icon"
-        href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%232563eb'/%3E%3Cpath d='M45 43l-8-8m2-7a10 10 0 11-20 0 10 10 0 0120 0z' fill='none' stroke='%23fff' stroke-width='5' stroke-linecap='round'/%3E%3C/svg%3E">
-    <script src="https://cdn.tailwindcss.com"></script>
-    <style>
-        :root {
-            --status-pending: #f59e0b;
-            --status-running: #3b82f6;
-            --status-finished: #10b981;
-            --status-failed: #ef4444;
-            --status-paused: #8b5cf6;
-            --status-pausing: #7c3aed;
-            --status-cancelled: #6b7280;
-            --status-cancelling: #f97316;
-        }
-
-        /* Status Colors */
-        .status-pending {
-            color: var(--status-pending);
-            font-weight: bold;
-        }
-
-        .status-running {
-            color: var(--status-running);
-            font-weight: bold;
-            animation: pulse 2s infinite;
-        }
-
-        .status-finished {
-            color: var(--status-finished);
-            font-weight: bold;
-        }
-
-        .status-failed {
-            color: var(--status-failed);
-            font-weight: bold;
-        }
-
-        .status-paused {
-            color: var(--status-paused);
-            font-weight: bold;
-        }
-
-        .status-pausing {
-            color: var(--status-pausing);
-            font-weight: bold;
-            animation: pulse 2s infinite;
-        }
-
-        .status-cancelled {
-            color: var(--status-cancelled);
-            font-weight: bold;
-        }
-
-        .status-cancelling {
-            color: var(--status-cancelling);
-            font-weight: bold;
-            animation: pulse 2s infinite;
-        }
-
-        /* Animations */
-        @keyframes pulse {
-
-            0%,
-            100% {
-                opacity: 1;
-            }
-
-            50% {
-                opacity: 0.5;
-            }
-        }
-
-        @keyframes count-pulse {
-
-            0%,
-            100% {
-                transform: scale(1);
-            }
-
-            50% {
-                transform: scale(1.15);
-                color: #059669;
-            }
-        }
-
-        @keyframes domain-chip-in {
-            0% {
-                opacity: 0;
-                transform: scale(0.85);
-            }
-
-            100% {
-                opacity: 1;
-                transform: scale(1);
-            }
-        }
-
-        /* Domain queue display */
-        .domain-grid {
-            display: grid;
-            grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
-            gap: 4px;
-            align-content: start;
-        }
-
-        .stream-viewport {
-            min-height: 240px;
-            max-height: min(55vh, 420px);
-            overflow-x: hidden;
-            overflow-y: auto;
-            overscroll-behavior: contain;
-            scrollbar-gutter: stable;
-        }
-
-        .stream-tab {
-            border: 1px solid transparent;
-            color: #94a3b8;
-            transition: color 0.2s, background-color 0.2s, border-color 0.2s;
-        }
-
-        .stream-tab:hover {
-            color: #475569;
-            background: #f8fafc;
-        }
-
-        .stream-tab.active {
-            color: #1d4ed8;
-            background: #eff6ff;
-            border-color: #bfdbfe;
-        }
-
-        .stream-filter.active {
-            color: #1d4ed8;
-            background: #eff6ff;
-            border-color: #bfdbfe;
-        }
-
-        .stream-log-list {
-            display: flex;
-            flex-direction: column;
-            gap: 2px;
-        }
-
-        .activity-empty {
-            grid-column: 1 / -1;
-        }
-
-        .stream-log-row {
-            display: grid;
-            grid-template-columns: 76px 76px minmax(130px, 0.35fr) minmax(0, 1fr);
-            align-items: baseline;
-            gap: 8px;
-            padding: 6px 8px;
-            border-radius: 6px;
-            color: #cbd5e1;
-            font-family: ui-monospace, 'Cascadia Code', 'Source Code Pro', Menlo, Consolas, monospace;
-            font-size: 11px;
-            line-height: 1.45;
-        }
-
-        .stream-log-row:hover {
-            background: rgba(51, 65, 85, 0.6);
-        }
-
-        .stream-log-time {
-            color: #64748b;
-        }
-
-        .stream-log-domain,
-        .stream-log-detail {
-            min-width: 0;
-            overflow: hidden;
-            text-overflow: ellipsis;
-            white-space: nowrap;
-        }
-
-        .stream-log-domain {
-            color: #e2e8f0;
-        }
-
-        .stream-log-detail {
-            color: #94a3b8;
-        }
-
-        .stream-level {
-            width: max-content;
-            min-width: 56px;
-            padding: 2px 5px;
-            border-radius: 4px;
-            font-size: 9px;
-            font-weight: 800;
-            letter-spacing: 0.06em;
-            text-align: center;
-        }
-
-        .stream-level-info { color: #93c5fd; background: rgba(59, 130, 246, 0.18); }
-        .stream-level-warn { color: #fcd34d; background: rgba(245, 158, 11, 0.18); }
-        .stream-level-error { color: #fca5a5; background: rgba(239, 68, 68, 0.18); }
-        .stream-level-result { color: #6ee7b7; background: rgba(16, 185, 129, 0.18); }
-
-        .stream-connection {
-            display: inline-flex;
-            align-items: center;
-            gap: 5px;
-            border-radius: 999px;
-            padding: 4px 8px;
-            font-size: 9px;
-            font-weight: 800;
-            letter-spacing: 0.08em;
-            text-transform: uppercase;
-        }
-
-        .stream-connection::before {
-            width: 6px;
-            height: 6px;
-            border-radius: 50%;
-            background: currentColor;
-            content: '';
-        }
-
-        .stream-connection-live { color: #059669; background: #ecfdf5; }
-        .stream-connection-reconnecting { color: #d97706; background: #fffbeb; }
-        .stream-connection-closed { color: #64748b; background: #f1f5f9; }
-
-        .stream-new-events {
-            position: sticky;
-            bottom: 8px;
-            z-index: 1;
-            display: block;
-            width: max-content;
-            margin: -34px auto 8px;
-            box-shadow: 0 5px 14px rgba(15, 23, 42, 0.22);
-        }
-
-        .card-no-record {
-            background: rgba(16, 185, 129, 0.18);
-            color: #6ee7b7;
-        }
-
-        .card-no-record .card-badge {
-            background: rgba(16, 185, 129, 0.25);
-            color: #a7f3d0;
-        }
-
-        .card-registered {
-            background: rgba(139, 92, 246, 0.18);
-            color: #c4b5fd;
-        }
-
-        .card-registered .card-badge {
-            background: rgba(139, 92, 246, 0.25);
-            color: #ddd6fe;
-        }
-
-        .card-retry {
-            background: rgba(245, 158, 11, 0.15);
-            color: #fde68a;
-        }
-
-        .card-retry .card-badge {
-            background: rgba(245, 158, 11, 0.25);
-            color: #fef3c7;
-        }
-
-        .card-error {
-            background: rgba(239, 68, 68, 0.15);
-            color: #fca5a5;
-        }
-
-        .card-error .card-badge {
-            background: rgba(239, 68, 68, 0.22);
-            color: #fecaca;
-        }
-
-        .card-trace,
-        .card-unknown {
-            background: rgba(100, 116, 139, 0.15);
-            color: #cbd5e1;
-        }
-
-        .card-trace .card-badge,
-        .card-unknown .card-badge {
-            background: rgba(100, 116, 139, 0.25);
-            color: #e2e8f0;
-        }
-
-        .domain-card {
-            padding: 4px 8px;
-            border-radius: 4px;
-            font-family: ui-monospace, 'Cascadia Code', 'Source Code Pro', Menlo, Consolas, monospace;
-            font-size: 12px;
-            font-weight: 600;
-            animation: domain-chip-in 0.2s ease-out;
-            white-space: nowrap;
-            overflow: hidden;
-            text-overflow: ellipsis;
-            display: flex;
-            align-items: center;
-            gap: 6px;
-            line-height: 1.4;
-        }
-
-        .domain-card .card-name {
-            flex: 1;
-            min-width: 0;
-            overflow: hidden;
-            text-overflow: ellipsis;
-        }
-
-        .domain-card .card-badge {
-            font-size: 9px;
-            padding: 0 4px;
-            border-radius: 2px;
-            font-weight: 800;
-            letter-spacing: 0.05em;
-            flex-shrink: 0;
-        }
-
-        .card-queued {
-            background: rgba(107, 114, 128, 0.15);
-            color: #9ca3af;
-        }
-
-        .card-queued .card-badge {
-            background: rgba(107, 114, 128, 0.2);
-            color: #d1d5db;
-        }
-
-        .card-scanning {
-            background: rgba(59, 130, 246, 0.18);
-            color: #93c5fd;
-        }
-
-        .card-scanning .card-badge {
-            background: rgba(59, 130, 246, 0.3);
-            color: #bfdbfe;
-        }
-
-        .console-break {
-            grid-column: 1 / -1;
-            border-top: 1px solid rgba(75, 85, 99, 0.25);
-            margin: 4px 0;
-            padding-top: 4px;
-            font-size: 11px;
-            color: #9ca3af;
-            font-weight: 700;
-            letter-spacing: 0.08em;
-        }
-
-        .count-update {
-            animation: count-pulse 0.4s ease-out;
-        }
-
-        /* UI Components */
-        .scan-item {
-            cursor: pointer;
-            transition: all 0.2s;
-            border-left: 4px solid transparent;
-        }
-
-        .scan-item:hover {
-            background-color: #f8fafc;
-            border-left-color: #cbd5e1;
-        }
-
-        .scan-item.active {
-            border-left-color: #3b82f6;
-            background-color: #eff6ff;
-        }
-
-        /* Scrollbars */
-        .custom-scrollbar::-webkit-scrollbar {
-            width: 6px;
-            height: 6px;
-        }
-
-        .custom-scrollbar::-webkit-scrollbar-track {
-            background: transparent;
-        }
-
-        .custom-scrollbar::-webkit-scrollbar-thumb {
-            background: #cbd5e1;
-            border-radius: 10px;
-        }
-
-        .custom-scrollbar::-webkit-scrollbar-thumb:hover {
-            background: #94a3b8;
-        }
-
-        @media (max-width: 640px) {
-            .stream-log-row {
-                grid-template-columns: 58px 62px minmax(0, 1fr);
-            }
-
-            .stream-log-detail {
-                grid-column: 3;
-                color: #94a3b8;
-            }
-        }
-
-        @media (prefers-reduced-motion: reduce) {
-            *, *::before, *::after {
-                animation-duration: 0.01ms !important;
-                animation-iteration-count: 1 !important;
-                scroll-behavior: auto !important;
-                transition-duration: 0.01ms !important;
-            }
-        }
-    </style>
+    <link rel="alternate" type="application/json+mcp" href="/mcp" title="Domain Scanner MCP Server">
+    <link rel="mcp-server" href="/mcp">
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 9 9' shape-rendering='crispEdges'%3E%3Cpath fill='%23F3ACF0' d='M0 0h9v9H0z'/%3E%3Cpath fill='%230A0A0A' d='M1 1h5v1h1v1h1v3H7v1H6v1H1zm2 2v3h3V3z' fill-rule='evenodd'/%3E%3C/svg%3E">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400;500;600;700;800;900&amp;family=Noto+Sans+SC:wght@400;500;600;700;800;900&amp;display=swap">
+    <link rel="stylesheet" href="scanner.css">
+    <script src="pixel-display.js" defer></script>
+    <script src="scanner.js" defer></script>
+    <title>Domain Scanner — Scan the namespace</title>
 </head>
-
-<body class="bg-gray-50 p-4 md:p-8 flex flex-col min-h-screen text-gray-800">
-    <div class="max-w-7xl mx-auto w-full flex-grow">
-        <!-- Header Section -->
-        <header class="mb-8 flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
-            <div class="flex items-center space-x-4">
-                <div class="bg-blue-600 text-white p-2.5 rounded-xl shadow-lg ring-4 ring-blue-50">
-                    <svg xmlns="http://www.w3.org/2000/svg" class="h-8 w-8" fill="none" viewBox="0 0 24 24"
-                        stroke="currentColor">
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
-                            d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0zM10 7v3m0 0v3m0-3h3m-3 0H7" />
-                    </svg>
-                </div>
-                <div>
-                    <h1 class="text-3xl font-black text-gray-900 tracking-tight">Domain Explorer</h1>
-                    <p class="text-xs text-gray-400 font-bold uppercase tracking-widest flex items-center mt-1">
-                        <span
-                            class="inline-block w-2.5 h-2.5 bg-green-500 rounded-full mr-2 animate-pulse shadow-sm shadow-green-200"></span>
-                        Ultra-Fast Domain Discovery Engine
-                    </p>
-                </div>
-            </div>
-            <div class="flex flex-wrap items-center gap-2 sm:gap-3 lg:justify-end">
-                <div
-                    class="hidden h-10 items-center gap-2 whitespace-nowrap rounded-xl border border-gray-100 bg-white px-4 text-xs font-mono text-gray-400 shadow-sm md:inline-flex">
-                    <span>API Status:</span>
-                    <span class="font-bold text-green-600">STABLE</span>
-                </div>
-                <nav aria-label="Primary" class="flex flex-wrap items-center gap-2">
-                    <a href="published.html"
-                        class="inline-flex h-10 items-center justify-center whitespace-nowrap rounded-xl border border-gray-100 bg-white px-4 text-[10px] font-black uppercase tracking-[0.22em] text-blue-600 shadow-sm transition-colors hover:border-blue-200 hover:text-blue-700">
-                        Public Releases
-                    </a>
-                    <a href="settings.html"
-                        class="inline-flex h-10 items-center justify-center whitespace-nowrap rounded-xl border border-gray-100 bg-white px-4 text-[10px] font-black uppercase tracking-[0.22em] text-gray-600 shadow-sm transition-colors hover:border-blue-200 hover:text-blue-600">
-                        Settings
-                    </a>
-                                    <button type="button" onclick="UI.openMcpModal()" id="btnMcpModal"
-                        class="inline-flex h-10 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border border-purple-200 bg-purple-50/80 px-4 text-[10px] font-black uppercase tracking-[0.22em] text-purple-700 shadow-sm transition-all hover:bg-purple-100 hover:border-purple-300">
-                        <svg class="w-3.5 h-3.5 text-purple-600" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z" />
-                        </svg>
-                        <span>AI / MCP</span>
-                        <span class="inline-block w-1.5 h-1.5 rounded-full bg-purple-500 animate-pulse"></span>
-                    </button>
-                </nav>
-            </div>
-        </header>
-
-        <!-- Rate Limit Banner -->
-        <div id="rateLimitBannerContainer" class="mb-8 hidden">
-            <div class="bg-red-50 border-l-4 border-red-500 p-4 rounded-r-xl shadow-sm">
-                <div class="flex">
-                    <div class="flex-shrink-0">
-                        <svg class="h-5 w-5 text-red-400" viewBox="0 0 20 20" fill="currentColor">
-                            <path fill-rule="evenodd" d="M8.257 3.099c.765-1.36 2.722-1.36 3.486 0l5.58 9.92c.75 1.334-.213 2.98-1.742 2.98H4.42c-1.53 0-2.493-1.646-1.743-2.98l5.58-9.92zM11 13a1 1 0 11-2 0 1 1 0 012 0zm-1-8a1 1 0 00-1 1v3a1 1 0 002 0V6a1 1 0 00-1-1z" clip-rule="evenodd" />
-                        </svg>
-                    </div>
-                    <div class="ml-3">
-                        <h3 class="text-sm font-medium text-red-800">Rate Limits Active</h3>
-                        <div class="mt-2 text-sm text-red-700">
-                            <ul id="rateLimitList" class="list-disc pl-5 space-y-1"></ul>
-                        </div>
-                    </div>
-                </div>
-            </div>
+<body>
+    <a class="skip-link button" href="#scanner">Skip to scanner</a>
+    <header class="site-header" data-surface="sodium">
+        <div class="wrap swiss header-grid">
+            <a class="brand" href="#overview" aria-label="Domain Scanner home">
+                <span class="brand-mark"><svg data-bitmap="D" aria-hidden="true" viewBox="0 0 7 9" shape-rendering="crispEdges"><path fill="currentColor" d="M0 0h5v9H0zm5 1h1v7H5zm1 2h1v3H6zM2 2v5h2V2z" fill-rule="evenodd"/></svg></span>
+                <span>DOMAIN<br>SCANNER</span>
+            </a>
+            <nav class="site-nav" aria-label="Primary">
+                <a class="underlined" href="#overview" aria-current="location">(Overview)</a>
+                <a class="underlined" href="#scanner">(Scanner)</a>
+                <a class="underlined" href="#coverage">(Coverage)</a>
+                <a class="underlined" href="#patterns">(Patterns)</a>
+            </nav>
+            <a class="button primary header-cta" href="#scanner"><span>New scan <span aria-hidden="true">↘</span></span></a>
         </div>
+    </header>
 
-        <main class="grid grid-cols-1 lg:grid-cols-12 gap-8">
-            <!-- Sidebar: Forms & History -->
-            <aside class="lg:col-span-4 space-y-6">
-                <!-- Task Creation Form -->
-                <section class="bg-white p-6 rounded-2xl shadow-sm border border-gray-100">
-                    <div class="flex items-center justify-between mb-4">
-                        <h2 class="text-sm font-black text-gray-400 uppercase tracking-widest">Queue New Task</h2>
-                        <div class="flex bg-gray-50 p-1 rounded-lg border border-gray-100">
-                            <button onclick="UI.switchTaskMode('combinatorial')" id="btnTabCombo"
-                                class="px-3 py-1 text-[10px] font-black uppercase rounded-md bg-white shadow-sm text-blue-600 transition-all">Generator</button>
-                            <button onclick="UI.switchTaskMode('dictionary')" id="btnTabDict"
-                                class="px-3 py-1 text-[10px] font-black uppercase rounded-md text-gray-400 hover:text-gray-600 transition-all">Dictionary</button>
+    <main>
+        <section id="overview" class="hero" data-surface="sodium" aria-labelledby="hero-heading">
+            <div class="wrap">
+                <div class="hero-top swiss micro">
+                    <span class="section-index">(Overview)</span>
+                    <span class="hero-category"><span class="crosshair" aria-hidden="true"></span> Domain registration console</span>
+                    <button type="button" class="bare underlined motion-toggle" data-motion-toggle aria-pressed="false">(Motion: off)</button>
+                </div>
+                <div class="hero-stage swiss">
+                    <div class="hero-rail micro" aria-hidden="true">
+                        <span class="crosshair"></span>
+                        <span class="rail-scale"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span>
+                        <span>7 × 9</span>
+                    </div>
+                    <button id="hero-advance" class="hero-art bare" type="button" aria-label="Change the pixel word" title="Change the pixel word">
+                        <canvas id="hero-canvas" width="960" height="234" aria-hidden="true"></canvas>
+                        <noscript><span class="hero-fallback" aria-hidden="true">DOMAIN</span></noscript>
+                    </button>
+                    <div class="hero-end" aria-hidden="true"><span class="crosshair"></span><span class="crosshair"></span></div>
+                </div>
+                <div class="hero-caption swiss">
+                    <div class="word-control">
+                        <span id="word-position" class="micro" aria-hidden="true">01 / 03</span>
+                        <div class="word-buttons" role="group" aria-label="Pixel words">
+                            <button type="button" data-word="0" aria-label="Show DOMAIN" aria-pressed="true"></button>
+                            <button type="button" data-word="1" aria-label="Show SCAN" aria-pressed="false"></button>
+                            <button type="button" data-word="2" aria-label="Show FIND" aria-pressed="false"></button>
                         </div>
                     </div>
+                    <h1 id="hero-heading" class="headline" data-reveal>Scan the namespace.</h1>
+                    <p>Build domain lists, run bulk registration checks, and follow every result in real time.</p>
+                </div>
+            </div>
+        </section>
 
-                    <div id="formCombinatorial" class="space-y-4 transition-all">
-                        <div class="grid grid-cols-2 gap-4">
-                            <div class="space-y-1">
-                                <label class="text-[10px] font-black text-gray-500 uppercase">Length</label>
-                                <input id="length" type="number" value="3"
-                                    class="w-full border border-gray-200 p-2.5 rounded-xl bg-gray-50 focus:bg-white focus:ring-4 focus:ring-blue-50 outline-none transition-all text-sm font-bold">
+        <section id="scanner" class="section" data-surface="paper" aria-labelledby="scanner-heading">
+            <div class="wrap">
+                <div class="section-heading swiss">
+                    <span class="section-index micro">(01 / Scanner)</span>
+                    <h2 id="scanner-heading" class="headline" data-reveal>Scan workspace.</h2>
+                    <div class="workspace-links micro">
+                        <a class="underlined" href="dictionaries.html">Dictionaries ↗</a>
+                        <a class="underlined" href="settings.html">Settings ↗</a>
+                        <button class="bare underlined" type="button" id="btnMcpModal" onclick="UI.openMcpModal()">MCP ↗</button>
+                    </div>
+                </div>
+
+                <div id="rateLimitBannerContainer" class="notice hidden" role="status">
+                    <strong>Rate limits active</strong>
+                    <ul id="rateLimitList"></ul>
+                </div>
+
+                <div class="workspace swiss">
+                    <div class="workspace-side">
+                        <section class="panel" aria-labelledby="config-heading">
+                            <div class="panel-header"><h3 id="config-heading">Configure scan</h3><span class="micro">(Input)</span></div>
+                            <form id="scanForm" class="panel-body stack" onsubmit="event.preventDefault(); Handlers.startScan()">
+                                <div class="segmented" role="group" aria-label="Scan mode">
+                                    <button type="button" onclick="UI.switchTaskMode('combinatorial')" id="btnTabCombo" aria-pressed="true">Generator</button>
+                                    <button type="button" onclick="UI.switchTaskMode('dictionary')" id="btnTabDict" aria-pressed="false">Dictionary</button>
+                                </div>
+                                <div id="formCombinatorial" class="stack">
+                                    <div class="field-pair">
+                                        <div class="field">
+                                            <label for="length">Length</label>
+                                            <input id="length" type="number" inputmode="numeric" value="3">
+                                        </div>
+                                        <div class="field">
+                                            <label for="suffix">Suffix</label>
+                                            <div class="autocomplete">
+                                                <input id="suffix" type="text" value=".xyz" placeholder=".com" autocomplete="off" role="combobox" aria-expanded="false" aria-autocomplete="list" aria-controls="suffix-dropdown">
+                                                <div id="suffix-dropdown" class="suggestions hidden" role="listbox"></div>
+                                            </div>
+                                        </div>
+                                    </div>
+                                    <div class="field">
+                                        <label for="pattern">Character set</label>
+                                        <select id="pattern">
+                                            <option value="d">Numbers (0–9)</option>
+                                            <option value="D">Letters (a–z)</option>
+                                            <option value="a">Letters and numbers (a–z, 0–9)</option>
+                                        </select>
+                                    </div>
+                                </div>
+                                <div id="formDictionary" class="stack hidden">
+                                    <div id="dictSlotsContainer" class="stack">
+                                        <div class="dict-slot field" data-slot="0">
+                                            <label for="dict-select-0">Dictionary 1</label>
+                                            <select id="dict-select-0" class="dict-select"><option value="">Select a dictionary</option></select>
+                                        </div>
+                                    </div>
+                                    <div class="action-row">
+                                        <button type="button" class="button small" onclick="UI.addDictSlot()">+ Add dictionary</button>
+                                        <a href="dictionaries.html" class="underlined">Manage dictionaries ↗</a>
+                                    </div>
+                                    <div class="field">
+                                        <label for="dict_template">Format template</label>
+                                        <input id="dict_template" type="text" value="{0}" placeholder="{0}-{1}" maxlength="256" aria-describedby="template-help">
+                                        <p id="template-help" class="field-help">Use {0}, {1}, {2} for each dictionary in order.</p>
+                                    </div>
+                                    <div class="field">
+                                        <label for="dict_suffix">Suffix</label>
+                                        <div class="autocomplete">
+                                            <input id="dict_suffix" type="text" placeholder=".com" autocomplete="off" aria-describedby="dict-suffix-help" role="combobox" aria-expanded="false" aria-autocomplete="list" aria-controls="dict_suffix-dropdown">
+                                            <div id="dict_suffix-dropdown" class="suggestions hidden" role="listbox"></div>
+                                        </div>
+                                        <p id="dict-suffix-help" class="field-help">Leave empty when entries already include a suffix.</p>
+                                    </div>
+                                    <p id="dictEstimate" class="field-help hidden">Estimated domains <strong id="dictEstimateCount">0</strong></p>
+                                </div>
+                                <button id="startScan" class="button primary submit-scan" type="submit"><span>Start scan <span aria-hidden="true">↗</span></span></button>
+                            </form>
+                        </section>
+
+                        <section class="panel" aria-labelledby="queue-heading">
+                            <div class="panel-header">
+                                <h3 id="queue-heading">Scan queue</h3>
+                                <button class="bare underlined micro" type="button" onclick="API.loadRecentScans()">Refresh ↻</button>
                             </div>
-                            <div class="space-y-1">
-                                <label class="text-[10px] font-black text-gray-500 uppercase">Suffix</label>
-                                <div class="relative w-full">
-                                    <input id="suffix" type="text" value=".xyz" placeholder=".com" autocomplete="off"
-                                        class="w-full border border-gray-200 p-2.5 rounded-xl bg-gray-50 focus:bg-white focus:ring-4 focus:ring-blue-50 outline-none transition-all text-sm font-bold">
-                                    <div id="suffix-dropdown" class="hidden absolute left-0 right-0 mt-1 bg-white border border-gray-200 rounded-xl shadow-xl z-50 max-h-60 overflow-y-auto pr-1 custom-scrollbar text-xs font-semibold divide-y divide-gray-50"></div>
+                            <div class="panel-body stack">
+                                <div class="action-row queue-filters" role="group" aria-label="Queue filter">
+                                    <button class="button small" data-scan-filter="all" type="button" onclick="Handlers.setScanFilter('all')" aria-pressed="true">All</button>
+                                    <button class="button small" data-scan-filter="active" type="button" onclick="Handlers.setScanFilter('active')" aria-pressed="false">Active</button>
+                                    <button class="button small" data-scan-filter="paused" type="button" onclick="Handlers.setScanFilter('paused')" aria-pressed="false">Paused</button>
+                                    <button class="button small" data-scan-filter="terminal" type="button" onclick="Handlers.setScanFilter('terminal')" aria-pressed="false">Terminal</button>
+                                </div>
+                                <div id="recentScansList" class="entry-list"><p class="empty-message">Loading scans…</p></div>
+                                <button class="bare underlined micro clear-terminal" type="button" onclick="Handlers.clearTerminalScans()">Clear terminal scans</button>
+                            </div>
+                        </section>
+
+                        <section class="panel" aria-labelledby="releases-heading">
+                            <div class="panel-header">
+                                <h3 id="releases-heading">Published releases</h3>
+                                <a class="underlined micro" href="published.html">Public index ↗</a>
+                            </div>
+                            <div id="publishedList" class="panel-body entry-list"><p class="empty-message">Loading releases…</p></div>
+                        </section>
+                    </div>
+
+                    <div class="workspace-main">
+                        <section id="idleMonitor" class="panel monitor" aria-labelledby="monitor-heading">
+                            <div class="panel-header" data-surface="ink"><h3 id="monitor-heading">Scan monitor</h3><span class="monitor-status micro"><span aria-hidden="true"></span> Standby</span></div>
+                            <div class="monitor-body" data-surface="sodium">
+                                <canvas id="monitor-art" width="32" height="32" aria-hidden="true"></canvas>
+                                <div class="monitor-copy"><h4>Awaiting scan.</h4><p>Start a new scan or select a task from the queue to see its live activity.</p></div>
+                                <span class="crosshair monitor-cross" aria-hidden="true"></span>
+                            </div>
+                        </section>
+                        <section id="statusArea" class="panel hidden" aria-labelledby="progress-heading">
+                            <div class="panel-header">
+                                <div><h3 id="progress-heading">Scan monitor</h3><p class="field-help" id="currentId"></p></div>
+                                <span id="statusText" class="micro" role="status">Standby</span>
+                            </div>
+                            <div class="panel-body stack">
+                                <div class="action-row live-actions">
+                                    <a id="btnOpenPublished" href="#" target="_blank" rel="noopener noreferrer" class="button small hidden">Open published ↗</a>
+                                    <button id="btnPublishCurrent" type="button" onclick="Handlers.publishCurrent()" class="button small hidden">Publish</button>
+                                    <button id="btnPauseCurrent" type="button" onclick="Handlers.pauseScan(State.currentId)" class="button small hidden">Pause</button>
+                                    <button id="btnResumeCurrent" type="button" onclick="Handlers.resumeScan(State.currentId)" class="button small hidden">Resume</button>
+                                </div>
+                                <dl class="scan-stats">
+                                    <div><dt>Processed</dt><dd><span id="progress">0</span> / <span id="total">0</span></dd></div>
+                                    <div><dt>No record</dt><dd id="found">0</dd></div>
+                                    <div><dt>Deferred retries</dt><dd id="deferred">0</dd></div>
+                                    <div><dt>Completion</dt><dd><span id="percentage">0</span>%</dd></div>
+                                </dl>
+                                <div class="stream-heading action-row">
+                                    <span class="micro">Live stream</span>
+                                    <span id="streamConnection" class="stream-connection stream-connection-closed">Offline</span>
+                                    <span class="stream-counters micro"><span id="progressInline">0</span> / <span id="totalInline">0</span> · <span id="percentageInline">0</span>% <span id="throughputInline" class="hidden"></span> <span id="etaInline" class="hidden"></span></span>
+                                </div>
+                                <div class="progress-track"><div id="progressBar"></div></div>
+                                <div class="action-row stream-controls">
+                                    <div class="segmented" role="tablist" aria-label="Stream view">
+                                        <button id="streamTabActivity" type="button" role="tab" aria-controls="logConsoleContainer" aria-selected="true" onclick="UI.setStreamView('activity')">Activity</button>
+                                        <button id="streamTabLogs" type="button" role="tab" tabindex="-1" aria-controls="logConsoleContainer" aria-selected="false" onclick="UI.setStreamView('logs')">Logs</button>
+                                    </div>
+                                    <div class="action-row" role="group" aria-label="Stream filter">
+                                        <button type="button" class="button small active" data-log-filter="all" aria-pressed="true" onclick="UI.setLogFilter('all')">All</button>
+                                        <button type="button" class="button small" data-log-filter="results" aria-pressed="false" onclick="UI.setLogFilter('results')">Results</button>
+                                        <button type="button" class="button small" data-log-filter="retry" aria-pressed="false" onclick="UI.setLogFilter('retry')">Retry</button>
+                                        <button type="button" class="button small" data-log-filter="errors" aria-pressed="false" onclick="UI.setLogFilter('errors')">Errors</button>
+                                    </div>
+                                    <label class="stream-search"><span class="sr-only">Search stream</span><input id="logSearch" type="search" placeholder="Filter domain or event" oninput="UI.setLogQuery(this.value)"></label>
+                                </div>
+                                <div id="logConsoleContainer" role="tabpanel" aria-labelledby="streamTabActivity">
+                                    <div id="logConsole" role="log" aria-live="polite" aria-relevant="additions text" data-surface="ink" class="stream-viewport domain-grid"><p class="activity-empty">Waiting for domain activity…</p></div>
+                                    <button id="streamNewEvents" type="button" onclick="UI.showNewEvents()" class="button small stream-new-events hidden">New events</button>
+                                </div>
+                                <div class="action-row stream-meta">
+                                    <span id="streamMeta">0 events</span>
+                                    <label><input id="logFollow" type="checkbox" checked onchange="UI.setLogFollow(this.checked)"> Auto-follow</label>
+                                    <button class="bare underlined" type="button" onclick="UI.copyVisibleLogs()">Copy</button>
+                                    <button class="bare underlined" type="button" onclick="UI.clearStreamView()">Clear view</button>
                                 </div>
                             </div>
-                        </div>
+                        </section>
 
-                        <div class="space-y-1">
-                            <label class="text-[10px] font-black text-gray-500 uppercase">Pattern</label>
-                            <select id="pattern"
-                                class="w-full border border-gray-200 p-2.5 rounded-xl bg-gray-50 focus:bg-white focus:ring-4 focus:ring-blue-50 outline-none transition-all text-sm font-bold cursor-pointer">
-                                <option value="d">Pure Numeric (0-9)</option>
-                                <option value="D">Pure Alphabetic (a-z)</option>
-                                <option value="a">Alphanumeric (Mix of a-z and 0-9)</option>
-                            </select>
-                        </div>
-
+                        <section class="panel candidates" aria-labelledby="results-heading">
+                            <div class="panel-header">
+                                <h3 id="results-heading">Unregistered candidates</h3>
+                                <div class="action-row">
+                                    <button class="button small hidden" type="button" onclick="Handlers.rescanTask()" id="btnRescan">Rescan</button>
+                                    <button class="button small" type="button" onclick="Handlers.exportResults()">Export all ↗</button>
+                                </div>
+                            </div>
+                            <div class="panel-body stack">
+                                <p id="candidateNotice" class="notice hidden" role="status">No registration record was found. Purchase availability is not confirmed.</p>
+                                <div class="action-row result-controls">
+                                    <div class="result-search">
+                                        <label class="sr-only" for="domainSearch">Filter candidates with a regular expression</label>
+                                        <input type="text" id="domainSearch" placeholder="Filter with regex…" oninput="UI.debouncedRender()">
+                                        <button class="bare" type="button" onclick="UI.applySearch('')" aria-label="Clear filter">×</button>
+                                    </div>
+                                    <div class="action-row" role="group" aria-label="Regex presets">
+                                        <button class="button small" type="button" onclick="UI.applySearch('^1')">Starts with 1</button>
+                                        <button class="button small" type="button" onclick="UI.applySearch('88\\.')">Ends with 88</button>
+                                        <button class="button small" type="button" onclick="UI.applySearch('(\\d)\\1(\\d)\\2')">AABB</button>
+                                        <button class="button small" type="button" onclick="UI.applySearch('(\\d)\\1{2}')">AAA</button>
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="result-table-wrap">
+                                <table>
+                                    <thead>
+                                        <tr>
+                                            <th scope="col"><input type="checkbox" id="selectAll" onchange="UI.toggleSelectAll()" aria-label="Select all filtered candidates"></th>
+                                            <th scope="col" id="domainSort" aria-sort="ascending"><button type="button" class="bare underlined" onclick="UI.toggleSort()">Domain <span id="sortIcon" aria-hidden="true">↓</span></button></th>
+                                            <th scope="col">Registrar</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody id="resultsTable"><tr><td colspan="3" class="empty-message">Select a scan to review its candidates.</td></tr></tbody>
+                                </table>
+                            </div>
+                        </section>
                     </div>
-
-                    <div id="formDictionary" class="space-y-4 hidden transition-all">
-                        <div id="dictSlotsContainer" class="space-y-3">
-                            <div class="dict-slot space-y-1" data-slot="0">
-                                <label class="text-[10px] font-black text-gray-500 uppercase">Dictionary 1</label>
-                                <select
-                                    class="dict-select w-full border border-gray-200 p-2.5 rounded-xl bg-gray-50 focus:bg-white focus:ring-4 focus:ring-blue-50 outline-none transition-all text-sm font-bold cursor-pointer">
-                                    <option value="">-- Select a dictionary --</option>
-                                </select>
-                            </div>
-                        </div>
-
-                        <div class="flex gap-2">
-                            <button type="button" onclick="UI.addDictSlot()"
-                                class="flex-1 text-[10px] bg-blue-50 hover:bg-blue-100 text-blue-600 py-2 rounded-xl font-black uppercase tracking-widest transition-all border border-dashed border-blue-200">
-                                + Add Dictionary
-                            </button>
-                            <a href="dictionaries.html"
-                                class="flex-1 text-center text-[10px] bg-gray-100 hover:bg-gray-200 text-gray-700 py-2 rounded-xl font-black uppercase tracking-widest transition-all">
-                                Manage
-                            </a>
-                        </div>
-
-                        <div class="space-y-1">
-                            <label class="text-[10px] font-black text-gray-500 uppercase">Format Template</label>
-                            <input id="dict_template" type="text" value="{0}" placeholder="e.g. {0}-{1} or go{0}hq"
-                                maxlength="256"
-                                class="w-full border border-gray-200 p-2.5 rounded-xl bg-gray-50 focus:bg-white focus:ring-4 focus:ring-blue-50 outline-none transition-all text-sm font-mono">
-                            <p class="text-[9px] text-gray-400">Use {0}, {1}, {2} as placeholders for each dictionary
-                                above</p>
-                        </div>
-
-                        <div class="space-y-1">
-                            <label class="text-[10px] font-black text-gray-500 uppercase">Suffix</label>
-                            <div class="relative w-full">
-                                <input id="dict_suffix" type="text" value="" placeholder=".com" autocomplete="off"
-                                    class="w-full border border-gray-200 p-2.5 rounded-xl bg-gray-50 focus:bg-white focus:ring-4 focus:ring-blue-50 outline-none transition-all text-sm font-bold">
-                                <div id="dict_suffix-dropdown" class="hidden absolute left-0 right-0 mt-1 bg-white border border-gray-200 rounded-xl shadow-xl z-50 max-h-60 overflow-y-auto pr-1 custom-scrollbar text-xs font-semibold divide-y divide-gray-50"></div>
-                            </div>
-                            <p class="text-[9px] text-gray-400">Leave empty if dictionary entries already include TLDs
-                                (e.g. example.com)</p>
-                        </div>
-
-                        <div id="dictEstimate" class="text-[10px] font-black text-gray-400 text-center hidden">
-                            Estimated Domains: <span id="dictEstimateCount" class="text-blue-600">0</span>
-                        </div>
-                    </div>
-
-                    <div class="mt-6">
-                        <button onclick="Handlers.startScan()"
-                            class="w-full bg-blue-600 text-white py-3 rounded-xl hover:bg-blue-700 active:scale-95 transition-all font-black shadow-lg shadow-blue-100 uppercase tracking-widest text-xs">Start
-                            Operation</button>
-                    </div>
-                </section>
-
-                <!-- History List -->
-                <section class="bg-white p-6 rounded-2xl shadow-sm border border-gray-100 overflow-hidden">
-                    <div class="flex justify-between items-center mb-4">
-                        <h2 class="text-sm font-black text-gray-400 uppercase tracking-widest">Recent Scans</h2>
-                        <button onclick="API.loadRecentScans()"
-                            class="text-[10px] font-black text-blue-500 hover:text-blue-700 uppercase tracking-widest">Refresh</button>
-                    </div>
-                    <div class="mb-4 flex flex-wrap items-center gap-2">
-                        <button onclick="Handlers.setScanFilter('all')" data-scan-filter="all"
-                            class="rounded-full border border-gray-200 bg-gray-50 px-3 py-1 text-[9px] font-black uppercase tracking-widest text-gray-500 transition-colors hover:border-blue-200 hover:text-blue-600">All</button>
-                        <button onclick="Handlers.setScanFilter('active')" data-scan-filter="active"
-                            class="rounded-full border border-gray-200 bg-gray-50 px-3 py-1 text-[9px] font-black uppercase tracking-widest text-gray-500 transition-colors hover:border-blue-200 hover:text-blue-600">Active</button>
-                        <button onclick="Handlers.setScanFilter('paused')" data-scan-filter="paused"
-                            class="rounded-full border border-gray-200 bg-gray-50 px-3 py-1 text-[9px] font-black uppercase tracking-widest text-gray-500 transition-colors hover:border-blue-200 hover:text-blue-600">Paused</button>
-                        <button onclick="Handlers.setScanFilter('terminal')" data-scan-filter="terminal"
-                            class="rounded-full border border-gray-200 bg-gray-50 px-3 py-1 text-[9px] font-black uppercase tracking-widest text-gray-500 transition-colors hover:border-blue-200 hover:text-blue-600">Terminal</button>
-                        <button onclick="Handlers.clearTerminalScans()"
-                            class="ml-auto rounded-full border border-red-100 bg-red-50 px-3 py-1 text-[9px] font-black uppercase tracking-widest text-red-500 transition-colors hover:bg-red-100 hover:text-red-600">Clear
-                            Terminal</button>
-                    </div>
-                    <div id="recentScansList" class="space-y-2 max-h-[640px] overflow-y-auto pr-2 custom-scrollbar">
-                        <div class="py-12 text-center text-gray-300 italic text-xs">Loading operations...</div>
-                    </div>
-                </section>
-
-                <section class="bg-white p-6 rounded-2xl shadow-sm border border-gray-100 overflow-hidden">
-                    <div class="flex justify-between items-center mb-4">
-                        <h2 class="text-sm font-black text-gray-400 uppercase tracking-widest">Published Releases</h2>
-                        <a href="published.html"
-                            class="text-[10px] font-black text-emerald-600 hover:text-emerald-700 uppercase tracking-widest">Open
-                            Public</a>
-                    </div>
-                    <div id="publishedList" class="space-y-3 max-h-[320px] overflow-y-auto pr-2 custom-scrollbar">
-                        <div class="py-10 text-center text-gray-300 italic text-xs uppercase tracking-widest">No
-                            published releases</div>
-                    </div>
-                </section>
-            </aside>
-
-            <!-- Main Panel: Status & Table -->
-            <div class="lg:col-span-8 space-y-6">
-                <!-- Overview: Dynamic Status -->
-                <section id="statusArea"
-                    class="hidden bg-white p-6 rounded-2xl shadow-sm border border-gray-100 border-l-4 border-l-blue-500 transition-all">
-                    <div class="flex justify-between items-start mb-6">
-                        <div>
-                            <h2 class="text-sm font-black text-gray-400 uppercase tracking-widest">Current Operation
-                                Progress</h2>
-                            <p class="text-[10px] font-mono text-gray-300 mt-1" id="currentId">REF-0000-0000</p>
-                        </div>
-                        <div class="flex items-center gap-3">
-                            <a id="btnOpenPublished" href="#" target="_blank" rel="noopener noreferrer"
-                                class="hidden h-8 items-center bg-emerald-50 border border-emerald-100 px-4 rounded-full text-[10px] font-black tracking-widest text-emerald-700 hover:bg-emerald-100 transition-colors">OPEN
-                                PUBLISHED</a>
-                            <button id="btnPublishCurrent" onclick="Handlers.publishCurrent()"
-                                class="hidden h-8 items-center bg-blue-50 border border-blue-100 px-4 rounded-full text-[10px] font-black tracking-widest text-blue-700 hover:bg-blue-100 transition-colors">PUBLISH</button>
-                            <button id="btnPauseCurrent" onclick="Handlers.pauseScan(State.currentId)"
-                                class="hidden h-8 items-center bg-amber-50 border border-amber-100 px-4 rounded-full text-[10px] font-black tracking-widest text-amber-700 hover:bg-amber-100 transition-colors">PAUSE</button>
-                            <button id="btnResumeCurrent" onclick="Handlers.resumeScan(State.currentId)"
-                                class="hidden h-8 items-center bg-violet-50 border border-violet-100 px-4 rounded-full text-[10px] font-black tracking-widest text-violet-700 hover:bg-violet-100 transition-colors">RESUME</button>
-                            <div class="h-8 flex items-center bg-gray-50 border border-gray-100 px-4 rounded-full">
-                                <span id="statusText" class="text-[10px] font-black tracking-widest">STANDBY</span>
-                            </div>
-                        </div>
-                    </div>
-
-                    <!-- Stat Cards -->
-                    <div class="grid grid-cols-1 md:grid-cols-4 gap-6 mb-6">
-                        <div class="p-4 bg-gray-50 rounded-2xl flex flex-col items-center">
-                            <span class="text-[9px] font-black text-gray-400 uppercase mb-2">Processed</span>
-                            <div class="font-mono"><span id="progress" class="text-xl font-black">0</span><span
-                                    class="text-gray-300 mx-1">/</span><span id="total" class="text-gray-400">0</span>
-                            </div>
-                        </div>
-                        <div class="p-4 bg-green-50 rounded-2xl border border-green-100 flex flex-col items-center">
-                            <span class="text-[9px] font-black text-green-500 uppercase mb-2">No Registration Record</span>
-                            <div class="text-3xl font-black text-green-600" id="found">0</div>
-                        </div>
-                        <div class="p-4 bg-orange-50 rounded-2xl border border-orange-100 flex flex-col items-center">
-                            <span class="text-[9px] font-black text-orange-500 uppercase mb-2">Deferred Retries</span>
-                            <div class="text-3xl font-black text-orange-600" id="deferred">0</div>
-                        </div>
-                        <div class="p-4 bg-blue-50 rounded-2xl border border-blue-100 flex flex-col items-center">
-                            <span class="text-[9px] font-black text-blue-500 uppercase mb-2">Task Completion</span>
-                            <div class="text-2xl font-black text-blue-600"><span id="percentage">0</span>%</div>
-                        </div>
-                    </div>
-
-                    <!-- Progress Bar & Console -->
-                    <div class="bg-gray-50 p-6 rounded-2xl border border-gray-100">
-                        <div class="flex flex-col sm:flex-row sm:justify-between sm:items-center gap-3 mb-4">
-                            <div class="flex items-center gap-2">
-                                <span class="text-[10px] font-black text-gray-400 uppercase tracking-widest">Stream
-                                    Output</span>
-                                <span id="streamConnection" class="stream-connection stream-connection-closed">Offline</span>
-                            </div>
-                            <div class="flex items-center gap-3 text-[10px] font-mono text-gray-400">
-                                <span><span id="progressInline">0</span> / <span id="totalInline">0</span></span>
-                                <span class="text-blue-600 font-bold"><span id="percentageInline">0</span>%</span>
-                                <span id="throughputInline" class="hidden text-gray-400">0/s</span>
-                                <span id="etaInline" class="hidden text-gray-400">ETA --</span>
-                            </div>
-                        </div>
-                        <div class="w-full bg-white rounded-full h-1.5 shadow-inner mb-6">
-                            <div class="bg-blue-600 h-1.5 rounded-full transition-all duration-500 ease-out shadow-[0_0_8px_rgba(37,99,235,0.4)]"
-                                id="progressBar" style="width: 0%"></div>
-                        </div>
-
-                        <div class="flex flex-col xl:flex-row xl:items-center xl:justify-between gap-3 mb-3">
-                            <div class="flex items-center gap-1" role="tablist" aria-label="Stream view">
-                                <button id="streamTabActivity" type="button" role="tab" aria-selected="true"
-                                    onclick="UI.setStreamView('activity')"
-                                    class="stream-tab active px-3 py-1.5 rounded-lg text-[10px] font-black uppercase tracking-widest">Activity</button>
-                                <button id="streamTabLogs" type="button" role="tab" aria-selected="false"
-                                    onclick="UI.setStreamView('logs')"
-                                    class="stream-tab px-3 py-1.5 rounded-lg text-[10px] font-black uppercase tracking-widest">Logs</button>
-                            </div>
-                            <div class="flex flex-wrap items-center gap-2">
-                                <button type="button" data-log-filter="all" onclick="UI.setLogFilter('all')"
-                                    class="stream-filter active px-2.5 py-1 rounded-full border border-gray-200 text-[9px] font-bold text-gray-500">All</button>
-                                <button type="button" data-log-filter="results" onclick="UI.setLogFilter('results')"
-                                    class="stream-filter px-2.5 py-1 rounded-full border border-gray-200 text-[9px] font-bold text-gray-500">Results</button>
-                                <button type="button" data-log-filter="retry" onclick="UI.setLogFilter('retry')"
-                                    class="stream-filter px-2.5 py-1 rounded-full border border-gray-200 text-[9px] font-bold text-gray-500">Retry</button>
-                                <button type="button" data-log-filter="errors" onclick="UI.setLogFilter('errors')"
-                                    class="stream-filter px-2.5 py-1 rounded-full border border-gray-200 text-[9px] font-bold text-gray-500">Errors</button>
-                                <label class="relative">
-                                    <span class="sr-only">Search stream</span>
-                                    <input id="logSearch" type="search" placeholder="Filter domain or event"
-                                        oninput="UI.setLogQuery(this.value)"
-                                        class="w-40 sm:w-48 border border-gray-200 bg-white px-3 py-1.5 rounded-lg text-[10px] outline-none focus:ring-4 focus:ring-blue-50 focus:border-blue-300">
-                                </label>
-                            </div>
-                        </div>
-                        <div id="logConsoleContainer" class="transition-all duration-300">
-                            <div id="logConsole" role="log" aria-live="polite" aria-relevant="additions text"
-                                class="bg-gray-900 rounded-xl p-3 shadow-inner stream-viewport custom-scrollbar domain-grid">
-                                <div class="text-gray-600 text-xs italic w-full" style="grid-column:1/-1;">Waiting for
-                                    domain activity...</div>
-                            </div>
-                            <button id="streamNewEvents" type="button" onclick="UI.showNewEvents()"
-                                class="hidden bg-blue-600 hover:bg-blue-500 text-white px-3 py-1.5 rounded-full text-[9px] font-black tracking-wide">New events</button>
-                        </div>
-                        <div class="flex flex-wrap items-center justify-between gap-2 mt-3 text-[9px] font-bold uppercase tracking-widest text-gray-400">
-                            <span id="streamMeta">0 events</span>
-                            <div class="flex items-center gap-3">
-                                <label class="inline-flex items-center gap-1.5 normal-case tracking-normal font-semibold text-gray-500">
-                                    <input id="logFollow" type="checkbox" checked onchange="UI.setLogFollow(this.checked)"
-                                        class="rounded border-gray-300 text-blue-600 focus:ring-blue-500">
-                                    Auto-follow
-                                </label>
-                                <button type="button" onclick="UI.copyVisibleLogs()" class="hover:text-blue-600 transition-colors">Copy</button>
-                                <button type="button" onclick="UI.clearStreamView()" class="hover:text-blue-600 transition-colors">Clear view</button>
-                            </div>
-                        </div>
-                    </div>
-                </section>
-
-                <!-- Results Table -->
-                <section class="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden">
-                    <!-- Filters & Search -->
-                    <div class="p-6 border-b border-gray-50 bg-white space-y-4">
-                        <div class="flex flex-col md:flex-row justify-between md:items-center gap-4">
-                            <div>
-                                <h2 class="text-xl font-black text-gray-900">Unregistered Candidates</h2>
-                                <p id="candidateNotice" class="mt-1 hidden text-xs text-amber-600" role="status">No registration record was found. Purchase availability is not confirmed.</p>
-                            </div>
-                            <div class="flex flex-wrap gap-2">
-                                <button onclick="Handlers.rescanTask()" id="btnRescan"
-                                    class="hidden text-[10px] bg-orange-500 hover:bg-orange-600 text-white px-5 py-2.5 rounded-xl font-black uppercase tracking-widest transition-all shadow-md shadow-orange-100">Rescan
-                                    Candidates</button>
-                                <button onclick="Handlers.exportResults()"
-                                    class="text-[10px] bg-indigo-500 hover:bg-indigo-600 text-white px-5 py-2.5 rounded-xl font-black uppercase tracking-widest transition-all shadow-md shadow-indigo-100">Export
-                                    All</button>
-                            </div>
-                        </div>
-
-                        <div class="flex flex-col xl:flex-row justify-between xl:items-center gap-4">
-                            <div class="flex flex-wrap gap-2 items-center">
-                                <span class="text-[9px] font-black text-gray-300 uppercase mr-1">Quick Select:</span>
-                                <button onclick="UI.applySearch('^1')"
-                                    class="text-[9px] font-bold bg-gray-50 hover:bg-blue-600 hover:text-white text-gray-500 px-3 py-1 rounded-full transition-all border border-gray-100">STARTS
-                                    WITH 1</button>
-                                <button onclick="UI.applySearch('88\\.')"
-                                    class="text-[9px] font-bold bg-gray-50 hover:bg-blue-600 hover:text-white text-gray-500 px-3 py-1 rounded-full transition-all border border-gray-100">ENDS
-                                    WITH 88</button>
-                                <button onclick="UI.applySearch('(\\d)\\1(\\d)\\2')"
-                                    class="text-[9px] font-bold bg-gray-50 hover:bg-blue-600 hover:text-white text-gray-500 px-3 py-1 rounded-full transition-all border border-gray-100">AABB
-                                    PATTERN</button>
-                                <button onclick="UI.applySearch('(\\d)\\1{2}')"
-                                    class="text-[9px] font-bold bg-gray-50 hover:bg-blue-600 hover:text-white text-gray-500 px-3 py-1 rounded-full transition-all border border-gray-100">TRIPLE
-                                    AAA</button>
-                            </div>
-                            <div class="relative group w-full xl:w-64 shrink-0">
-                                <input type="text" id="domainSearch" placeholder="Filter with Regex..."
-                                    class="w-full border border-gray-200 p-2.5 pl-4 pr-10 rounded-xl bg-gray-50 focus:bg-white focus:ring-4 focus:ring-blue-50 outline-none transition-all text-sm font-bold placeholder:font-normal placeholder:text-gray-400"
-                                    onkeyup="UI.debouncedRender()">
-                                <button onclick="UI.applySearch('')"
-                                    class="absolute right-3 top-2.5 text-gray-300 hover:text-red-500 transition-colors"
-                                    title="Clear Filter">
-                                    <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none"
-                                        viewBox="0 0 24 24" stroke="currentColor">
-                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="3"
-                                            d="M6 18L18 6M6 6l12 12" />
-                                    </svg>
-                                </button>
-                            </div>
-                        </div>
-                    </div>
-
-                    <!-- Table Section -->
-                    <div class="overflow-x-auto max-h-[640px] overflow-y-auto custom-scrollbar">
-                        <table class="w-full text-left border-collapse relative">
-                            <thead class="sticky top-0 bg-white shadow-sm border-b border-gray-100 z-10">
-                                <tr class="bg-white">
-                                    <th
-                                        class="p-5 text-[10px] font-black text-gray-400 uppercase tracking-widest w-12 text-center">
-                                        <input type="checkbox" id="selectAll" onchange="UI.toggleSelectAll()"
-                                            class="w-4 h-4 rounded border-gray-300 text-blue-600 focus:ring-blue-500 cursor-pointer">
-                                    </th>
-                                    <th class="p-5 text-[10px] font-black text-gray-400 uppercase tracking-widest cursor-pointer group"
-                                        onclick="UI.toggleSort()">
-                                        <div class="flex items-center">
-                                            Domain Identifier
-                                            <span id="sortIcon"
-                                                class="ml-2 text-blue-400 transition-transform duration-300">▼</span>
-                                        </div>
-                                    </th>
-                                    <th
-                                        class="w-36 whitespace-nowrap p-5 text-center text-[10px] font-black uppercase tracking-widest text-gray-400">
-                                        Operations</th>
-                                </tr>
-                            </thead>
-                            <tbody id="resultsTable" class="divide-y divide-gray-50">
-                                <tr>
-                                    <td colspan="3" class="p-20 text-center">
-                                        <div class="flex flex-col items-center space-y-4">
-                                            <div class="text-gray-200">
-                                                <svg xmlns="http://www.w3.org/2000/svg" class="h-16 w-16" fill="none"
-                                                    viewBox="0 0 24 24" stroke="currentColor">
-                                                    <path stroke-linecap="round" stroke-linejoin="round"
-                                                        stroke-width="1"
-                                                        d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
-                                                </svg>
-                                            </div>
-                                            <p class="text-xs text-gray-300 font-bold uppercase tracking-widest">
-                                                Awaiting operation selection</p>
-                                        </div>
-                                    </td>
-                                </tr>
-                            </tbody>
-                        </table>
-                    </div>
-                </section>
+                </div>
             </div>
-        </main>
-    </div>
+        </section>
 
-    <!-- Footer -->
-    <footer class="max-w-7xl mx-auto mt-12 pb-8 w-full border-t border-gray-200 pt-8 opacity-60">
-        <div
-            class="flex flex-col md:flex-row justify-between items-center text-[10px] font-black text-gray-400 uppercase tracking-widest gap-4">
-            <p>&copy; 2026 VEEGN • MADE WITH ❤️ FOR RUST</p>
-            <div class="flex items-center space-x-4">
-                <a href="https://github.com/veegn/domain-scanner" target="_blank" class="text-gray-500 hover:text-gray-700 transition-colors flex items-center">
-                    <svg class="w-4 h-4 mr-1" fill="currentColor" viewBox="0 0 24 24"><path fill-rule="evenodd" d="M12 2C6.477 2 2 6.484 2 12.017c0 4.425 2.865 8.18 6.839 9.504.5.092.682-.217.682-.483 0-.237-.008-.868-.013-1.703-2.782.605-3.369-1.343-3.369-1.343-.454-1.158-1.11-1.466-1.11-1.466-.908-.62.069-.608.069-.608 1.003.07 1.531 1.032 1.531 1.032.892 1.53 2.341 1.088 2.91.832.092-.647.35-1.088.636-1.338-2.22-.253-4.555-1.113-4.555-4.951 0-1.093.39-1.988 1.029-2.688-.103-.253-.446-1.272.098-2.65 0 0 .84-.27 2.75 1.026A9.564 9.564 0 0112 6.844c.85.004 1.705.115 2.504.337 1.909-1.296 2.747-1.027 2.747-1.027.546 1.379.202 2.398.1 2.651.64.7 1.028 1.595 1.028 2.688 0 3.848-2.339 4.695-4.566 4.943.359.309.678.92.678 1.855 0 1.338-.012 2.419-.012 2.747 0 .268.18.58.688.482A10.019 10.019 0 0022 12.017C22 6.484 17.522 2 12 2z" clip-rule="evenodd" /></svg>
-                    GitHub
-                </a>
-                <span class="text-gray-200">|</span>
-                <span>Preferred Registrar:</span>
-                <a href="https://www.spaceship.com/domain-search/" class="text-blue-500 hover:text-blue-700 transition-colors"
-                    target="_blank">Spaceship</a>
+        <section id="coverage" class="section coverage" data-surface="ink" aria-labelledby="coverage-heading">
+            <div class="wrap">
+                <div class="section-heading swiss">
+                    <span class="section-index micro">(02 / Coverage)</span>
+                    <h2 id="coverage-heading" class="headline" data-reveal>Registration signals.</h2>
+                    <p>Suffix data defines the scan list. DNS, RDAP, and WHOIS contribute registration evidence.</p>
+                </div>
+                <div class="coverage-grid swiss">
+                    <article class="metric" data-metric="suffixes" data-color="mint">
+                        <div class="metric-label"><h3>Catalogued suffixes</h3><span class="micro">1 CELL / TLD</span></div>
+                        <div class="metric-value"><span data-metric-count>—</span><svg aria-hidden="true" shape-rendering="crispEdges"></svg></div>
+                        <button class="metric-grid bare" type="button" data-metric-grid aria-label="Catalogued suffixes, loading" aria-describedby="suffix-tooltip">
+                            <svg aria-hidden="true" viewBox="0 0 160 64" shape-rendering="crispEdges"></svg>
+                            <span class="cell-tooltip" id="suffix-tooltip" role="tooltip">Loading suffix inventory.</span>
+                        </button>
+                        <div class="metric-pages micro hidden" data-metric-pages>
+                            <button class="button small" type="button" data-metric-prev aria-label="Previous suffix cells">←</button>
+                            <span data-metric-range aria-live="polite"></span>
+                            <button class="button small" type="button" data-metric-next aria-label="Next suffix cells">→</button>
+                        </div>
+                    </article>
+                    <article class="metric" data-metric="modes" data-count="2" data-color="lavender">
+                        <div class="metric-label"><h3>Console scan modes</h3><span class="micro">1 CELL / MODE</span></div>
+                        <div class="metric-value"><span data-metric-count>02</span><svg aria-hidden="true" shape-rendering="crispEdges"></svg></div>
+                        <button class="metric-grid bare" type="button" data-metric-grid aria-label="Console scan modes, 2" aria-describedby="modes-tooltip">
+                            <svg aria-hidden="true" viewBox="0 0 160 64" shape-rendering="crispEdges"></svg>
+                            <span class="cell-tooltip" id="modes-tooltip" role="tooltip">2 modes · generator and dictionary</span>
+                        </button>
+                    </article>
+                    <article class="metric" data-metric="characters" data-count="3" data-color="coral">
+                        <div class="metric-label"><h3>Generator character sets</h3><span class="micro">1 CELL / SET</span></div>
+                        <div class="metric-value"><span data-metric-count>03</span><svg aria-hidden="true" shape-rendering="crispEdges"></svg></div>
+                        <button class="metric-grid bare" type="button" data-metric-grid aria-label="Generator character sets, 3" aria-describedby="sets-tooltip">
+                            <svg aria-hidden="true" viewBox="0 0 160 64" shape-rendering="crispEdges"></svg>
+                            <span class="cell-tooltip" id="sets-tooltip" role="tooltip">3 sets · numbers, letters, alphanumeric</span>
+                        </button>
+                    </article>
+                </div>
+            </div>
+        </section>
+
+        <section id="patterns" class="section patterns" data-surface="sodium" aria-labelledby="patterns-heading">
+            <div class="wrap">
+                <div class="section-heading swiss">
+                    <span class="section-index micro">(03 / Patterns)</span>
+                    <h2 id="patterns-heading" class="headline" data-reveal>Pattern library.</h2>
+                    <p>Four woven tiles for the scan pipeline. Select a tile to shift its phase and palette.</p>
+                </div>
+                <div class="poster-wall swiss">
+                    <button class="poster" type="button" data-pattern="plus" aria-label="Local reservations, Plus pattern, change palette and phase">
+                        <svg aria-hidden="true" viewBox="0 0 120 72" preserveAspectRatio="xMidYMid slice" shape-rendering="crispEdges"></svg>
+                        <span class="poster-title"><span>Local</span><span>reservations.</span></span>
+                        <span class="poster-label micro">(Plus) <span data-phase>01 / 04</span></span>
+                    </button>
+                    <button class="poster" type="button" data-pattern="cross" aria-label="DNS signals, Cross pattern, change palette and phase">
+                        <svg aria-hidden="true" viewBox="0 0 120 72" preserveAspectRatio="xMidYMid slice" shape-rendering="crispEdges"></svg>
+                        <span class="poster-title"><span>DNS</span><span>signals.</span></span>
+                        <span class="poster-label micro">(Cross) <span data-phase>01 / 04</span></span>
+                    </button>
+                    <button class="poster" type="button" data-pattern="basket" aria-label="RDAP records, Basket pattern, change palette and phase">
+                        <svg aria-hidden="true" viewBox="0 0 120 72" preserveAspectRatio="xMidYMid slice" shape-rendering="crispEdges"></svg>
+                        <span class="poster-title"><span>RDAP</span><span>records.</span></span>
+                        <span class="poster-label micro">(Basket) <span data-phase>01 / 04</span></span>
+                    </button>
+                    <button class="poster" type="button" data-pattern="tartan" aria-label="WHOIS records, Tartan pattern, change palette and phase">
+                        <svg aria-hidden="true" viewBox="0 0 120 72" preserveAspectRatio="xMidYMid slice" shape-rendering="crispEdges"></svg>
+                        <span class="poster-title"><span>WHOIS</span><span>records.</span></span>
+                        <span class="poster-label micro">(Tartan) <span data-phase>01 / 04</span></span>
+                    </button>
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <footer class="site-footer" data-surface="ink">
+        <div class="wrap swiss">
+            <a class="footer-brand" href="#overview">Domain Scanner <span aria-hidden="true">↑</span></a>
+            <div class="footer-links micro">
+                <a class="underlined" href="published.html">Public index ↗</a>
+                <a class="underlined" href="https://github.com/veegn/domain-scanner" target="_blank" rel="noopener noreferrer">GitHub ↗</a>
+                <button type="button" class="bare underlined motion-toggle" data-motion-toggle aria-pressed="false">(Motion: off)</button>
             </div>
         </div>
     </footer>
 
-    <!-- Suffix Autocomplete Data List -->
-    <datalist id="suffix-list"></datalist>
-
-    <script>
-        /**
-         * Core Application State
-         */
-        const State = {
-            currentId: null,
-            scans: [],
-            publishedList: [],
-            publishedByScanId: {},
-            scanFilter: 'all',
-            pollInterval: null,
-            listPollInterval: null,
-            scanStream: null,
-            scansStream: null,
-            currentResults: [],
-            resultDomains: new Set(),
-            resultRenderScheduled: false,
-            selectedDomains: new Set(),
-            sortDirection: 'asc',
-            searchTimeout: null,
-            lastLogId: 0,
-            currentStatus: null,
-            lastFoundCount: 0,
-            streamLogs: [],
-            streamView: 'activity',
-            logFilter: 'all',
-            logQuery: '',
-            logFollowEnabled: true,
-            logUserScrolledAway: false,
-            logNewCount: 0,
-            streamRenderScheduled: false,
-            streamConnected: false,
-            lastActivityDomain: null,
-            statusSample: null,
-            taskMode: 'combinatorial',
-            dictSlots: 1,
-            dictionaries: [],
-            tlds: [],
-            config: {}
-        };
-
-        const LOG_STREAM_WINDOW_SIZE = 40;
-        const LOG_STREAM_BUFFER_SIZE = 500;
-        const RESULT_WINDOW_SIZE = 5000;
-
-        /**
-         * API Interaction Layer
-         */
-        const API = {
-            get base() {
-                return Routes.appRootPath();
-            },
-
-            async fetchJson(path, options = {}) {
-                const url = Routes.api(path);
-                const resp = await fetch(url, options);
-                if (!resp.ok) {
-                    const errorMsg = await resp.json().catch(() => ({ error: `HTTP ${resp.status}` }));
-                    throw new Error(errorMsg.error || 'Request failed');
-                }
-                return resp.json();
-            },
-
-            async loadRecentScans() {
-                try {
-                    const [scans, published] = await Promise.all([
-                        this.fetchJson('api/scans'),
-                        this.fetchJson('api/published').catch(() => [])
-                    ]);
-                    State.scans = scans;
-                    State.publishedList = published || [];
-                    State.publishedByScanId = Object.fromEntries((published || []).map(item => [item.scan_id, item]));
-                    UI.renderScanList(scans);
-                    UI.renderPublishedList();
-                    UI.syncPublishActions();
-                    if (!State.currentId && scans.length > 0) {
-                        Handlers.selectScan(scans[0].id);
-                    }
-                } catch (e) { console.error('API Error (loadRecentScans):', e); }
-            },
-
-            openScansStream() {
-                this.closeScansStream();
-                const url = Routes.api('api/scans/stream');
-                const stream = new EventSource(url);
-                State.scansStream = stream;
-
-                stream.addEventListener('scans', (event) => {
-                    const scans = JSON.parse(event.data);
-                    State.scans = scans;
-                    UI.renderScanList(scans);
-                    UI.syncPublishActions();
-                    if (!State.currentId && scans.length > 0) {
-                        Handlers.selectScan(scans[0].id);
-                    }
-                });
-
-                stream.addEventListener('error', () => {
-                    if (stream.readyState === EventSource.CLOSED) {
-                        this.closeScansStream();
-                    }
-                });
-            },
-
-            closeScansStream() {
-                if (State.scansStream) {
-                    State.scansStream.close();
-                    State.scansStream = null;
-                }
-            },
-
-            async listDictionaries() {
-                return this.fetchJson('api/dictionaries');
-            },
-
-            async loadTlds() {
-                try {
-                    const tlds = await this.fetchJson('api/tlds');
-                    if (tlds) {
-                        State.tlds = tlds.map(tld => `.${tld}`);
-                        const datalist = document.getElementById('suffix-list');
-                        if (datalist) {
-                            datalist.innerHTML = tlds.map(tld => `<option value=".${tld}">`).join('');
-                        }
-                    }
-                } catch (e) {
-                    console.error('Failed to load TLDs:', e);
-                }
-            },
-
-            async deleteScan(id) {
-                if (!confirm("Confirm complete data destruction for this operation?")) return;
-                try {
-                    const url = Routes.api(`api/scan/${id}`);
-                    const resp = await fetch(url, { method: 'DELETE' });
-                    if (resp.status === 202) {
-                        this.loadRecentScans();
-                    } else if (resp.ok) {
-                        if (State.currentId === id) {
-                            this.closeScanStream();
-                            State.currentId = null;
-                            document.getElementById('statusArea').classList.add('hidden');
-                            State.currentResults = [];
-                            State.resultDomains.clear();
-                            UI.syncPublishActions();
-                            UI.renderResults();
-                        }
-                    }
-                    this.loadRecentScans();
-                } catch (e) { alert(e.message); }
-            },
-
-            async loadResults(id = State.currentId) {
-                if (!id) return 0;
-                try {
-                    const rows = await this.fetchJson(`api/scan/${id}/results?latest=true&limit=5000`);
-                    if (State.currentId !== id) return 0;
-                    State.currentResults = rows;
-                    State.resultDomains = new Set(rows.map(item => item.domain));
-                    UI.renderResults();
-                    return rows.reduce((max, row) => Math.max(max, Number(row.event_id) || 0), 0);
-                } catch (e) { console.error('Data pull failed:', e); }
-                return 0;
-            },
-
-            async loadAllResults(id = State.currentId) {
-                if (!id) return [];
-                const rows = [];
-                let cursor = 0;
-                for (;;) {
-                    const batch = await this.fetchJson(`api/scan/${id}/results?after=${cursor}&limit=5000`);
-                    rows.push(...batch);
-                    if (batch.length < 5000) break;
-                    cursor = batch[batch.length - 1].event_id;
-                }
-                return rows;
-            },
-
-            openScanStream(id, resultAfter = 0) {
-                this.closeScanStream();
-                const url = new URL(Routes.api(`api/scan/${id}/stream`));
-                if (resultAfter > 0) url.searchParams.set('result_after', String(resultAfter));
-                const stream = new EventSource(url);
-                State.scanStream = stream;
-                State.lastLogId = 0;
-                State.currentStatus = null;
-                State.lastFoundCount = 0;
-                State.streamLogs = [];
-                State.logUserScrolledAway = false;
-                State.logNewCount = 0;
-                State.lastActivityDomain = null;
-                State.statusSample = null;
-                UI.setStreamConnection('reconnecting');
-                UI.renderLogStream(State.streamLogs);
-                UI.renderResults();
-
-                const renderWindow = () => UI.scheduleLogRender();
-
-                stream.addEventListener('open', () => UI.setStreamConnection('live'));
-
-                stream.addEventListener('status', (event) => {
-                    const data = Utils.parseJson(event.data);
-                    if (!data) return;
-                    State.currentStatus = data.status;
-                    State.lastFoundCount = data.found;
-                    UI.syncStatusPanel(data);
-                });
-
-                stream.addEventListener('log', (event) => {
-                    const log = Utils.parseJson(event.data);
-                    if (!log) return;
-                    if (log.id > 0 && log.id <= State.lastLogId) return;
-                    if (log.id > 0) State.lastLogId = log.id;
-                    State.streamLogs.push(log);
-                    if (State.streamLogs.length > LOG_STREAM_BUFFER_SIZE) {
-                        State.streamLogs.splice(0, State.streamLogs.length - LOG_STREAM_BUFFER_SIZE);
-                    }
-                    if (!State.logFollowEnabled || State.logUserScrolledAway) State.logNewCount += 1;
-                    renderWindow();
-                });
-
-                stream.addEventListener('result', (event) => {
-                    const result = Utils.parseJson(event.data);
-                    if (!result) return;
-                    if (State.resultDomains.has(result.domain)) return;
-                    State.resultDomains.add(result.domain);
-                    State.currentResults.push(result);
-                    this.trimResultWindow();
-                    UI.scheduleResultsRender();
-                });
-
-                stream.addEventListener('result_batch', (event) => {
-                    const results = Utils.parseJson(event.data);
-                    if (!Array.isArray(results)) return;
-                    let changed = false;
-
-                    for (const result of results) {
-                        if (State.resultDomains.has(result.domain)) continue;
-                        State.resultDomains.add(result.domain);
-                        State.currentResults.push(result);
-                        changed = true;
-                    }
-
-                    if (changed) {
-                        this.trimResultWindow();
-                        UI.scheduleResultsRender();
-                    }
-                });
-
-                stream.addEventListener('deleted', () => {
-                    this.closeScanStream();
-                    if (State.currentId === id) {
-                        State.currentId = null;
-                        document.getElementById('statusArea').classList.add('hidden');
-                        State.currentResults = [];
-                        State.resultDomains.clear();
-                        UI.syncPublishActions();
-                        UI.renderResults();
-                    }
-                });
-
-                stream.addEventListener('complete', () => {
-                    // Explicitly close so the browser does not auto-reconnect.
-                    // The server has no more events to send for a finished/cancelled scan.
-                    UI.setStreamConnection('closed');
-                    this.closeScanStream();
-                    this.loadRecentScans();
-                });
-
-                stream.addEventListener('error', () => {
-                    UI.setStreamConnection(stream.readyState === EventSource.CLOSED ? 'closed' : 'reconnecting');
-                    if (stream.readyState === EventSource.CLOSED) {
-                        this.closeScanStream();
-                    }
-                });
-            },
-
-            closeScanStream() {
-                if (State.scanStream) {
-                    State.scanStream.close();
-                    State.scanStream = null;
-                    UI.setStreamConnection('closed');
-                }
-            },
-
-            trimResultWindow() {
-                const excess = State.currentResults.length - RESULT_WINDOW_SIZE;
-                if (excess <= 0) return;
-                const removed = State.currentResults.splice(0, excess);
-                removed.forEach(item => State.resultDomains.delete(item.domain));
-            }
-        };
-
-        const Routes = {
-            appRootPath() {
-                const path = window.location.pathname;
-                const publishedMatch = path.match(/^(.*\/)published\/[^/]+\/?$/);
-                if (publishedMatch) return publishedMatch[1] || '/';
-                if (path.endsWith('/')) return path;
-                const slashIndex = path.lastIndexOf('/');
-                return slashIndex >= 0 ? path.slice(0, slashIndex + 1) : '/';
-            },
-
-            build(path) {
-                const root = new URL(this.appRootPath(), window.location.origin);
-                return new URL(path.replace(/^\//, ''), root).toString();
-            },
-
-            api(path) {
-                return this.build(path);
-            },
-
-            published(slug) {
-                return this.build(`published/${encodeURIComponent(slug)}/`);
-            }
-        };
-
-        /**
-         * UI Manipulation and Rendering
-         */
-        const UI = {
-            currentMcpTab: 'http',
-            openMcpModal() {
-                const modal = document.getElementById('mcpModal');
-                if (!modal) return;
-                modal.classList.remove('hidden');
-                const origin = window.location.origin || `${window.location.protocol}//${window.location.hostname}${window.location.port ? ':' + window.location.port : ''}`;
-                const httpUrl = `${origin}/mcp`;
-                const urlEl = document.getElementById('mcpHttpUrl');
-                if (urlEl) urlEl.innerText = httpUrl;
-                this.switchMcpTab(this.currentMcpTab || 'http');
-            },
-            closeMcpModal() {
-                const modal = document.getElementById('mcpModal');
-                if (modal) modal.classList.add('hidden');
-            },
-            switchMcpTab(tab) {
-                this.currentMcpTab = tab;
-                const tabHttp = document.getElementById('tabMcpHttp');
-                const tabStdio = document.getElementById('tabMcpStdio');
-                const pre = document.getElementById('mcpConfigPre');
-                const origin = window.location.origin || `${window.location.protocol}//${window.location.hostname}${window.location.port ? ':' + window.location.port : ''}`;
-
-                if (tab === 'http') {
-                    if (tabHttp) tabHttp.className = "px-3 py-1.5 text-xs font-bold rounded-lg bg-purple-50 text-purple-700 transition-all";
-                    if (tabStdio) tabStdio.className = "px-3 py-1.5 text-xs font-bold rounded-lg text-gray-400 hover:text-gray-700 transition-all";
-                    if (pre) pre.textContent = JSON.stringify({
-                        "mcpServers": {
-                            "domain-scanner": {
-                                "url": `${origin}/mcp`
-                            }
-                        }
-                    }, null, 2);
-                } else {
-                    if (tabStdio) tabStdio.className = "px-3 py-1.5 text-xs font-bold rounded-lg bg-purple-50 text-purple-700 transition-all";
-                    if (tabHttp) tabHttp.className = "px-3 py-1.5 text-xs font-bold rounded-lg text-gray-400 hover:text-gray-700 transition-all";
-                    if (pre) pre.textContent = JSON.stringify({
-                        "mcpServers": {
-                            "domain-scanner": {
-                                "command": "cargo",
-                                "args": ["run", "--release", "--", "mcp"]
-                            }
-                        }
-                    }, null, 2);
-                }
-            },
-            copyText(text, btnEl, successMsg) {
-                const doFeedback = () => {
-                    if (btnEl) {
-                        const original = btnEl.innerText;
-                        btnEl.innerText = successMsg || 'Copied!';
-                        setTimeout(() => { btnEl.innerText = original; }, 2000);
-                    }
-                };
-                if (navigator.clipboard && navigator.clipboard.writeText) {
-                    navigator.clipboard.writeText(text).then(doFeedback).catch(() => {
-                        this.fallbackCopyText(text, doFeedback);
-                    });
-                } else {
-                    this.fallbackCopyText(text, doFeedback);
-                }
-            },
-            fallbackCopyText(text, cb) {
-                const textArea = document.createElement('textarea');
-                textArea.value = text;
-                textArea.style.position = 'fixed';
-                textArea.style.left = '-9999px';
-                document.body.appendChild(textArea);
-                textArea.focus();
-                textArea.select();
-                try {
-                    document.execCommand('copy');
-                    if (cb) cb();
-                } catch (e) {
-                    prompt('Copy to clipboard:', text);
-                }
-                document.body.removeChild(textArea);
-            },
-            copyCurrentMcpConfig() {
-                const pre = document.getElementById('mcpConfigPre');
-                const btn = document.getElementById('btnCopyConfigText');
-                if (pre) {
-                    this.copyText(pre.textContent, btn, 'Config JSON Copied!');
-                }
-            },
-            switchTaskMode(mode) {
-                State.taskMode = mode;
-                document.getElementById('formCombinatorial').classList.toggle('hidden', mode !== 'combinatorial');
-                document.getElementById('formDictionary').classList.toggle('hidden', mode !== 'dictionary');
-
-                const btnCombo = document.getElementById('btnTabCombo');
-                const btnDict = document.getElementById('btnTabDict');
-
-                if (mode === 'combinatorial') {
-                    btnCombo.className = "px-3 py-1 text-[10px] font-black uppercase rounded-md bg-white shadow-sm text-blue-600 transition-all";
-                    btnDict.className = "px-3 py-1 text-[10px] font-black uppercase rounded-md text-gray-400 hover:text-gray-600 transition-all";
-                } else {
-                    btnDict.className = "px-3 py-1 text-[10px] font-black uppercase rounded-md bg-white shadow-sm text-blue-600 transition-all";
-                    btnCombo.className = "px-3 py-1 text-[10px] font-black uppercase rounded-md text-gray-400 hover:text-gray-600 transition-all";
-                }
-            },
-
-            renderScanList(scans) {
-                const listEl = document.getElementById('recentScansList');
-                this.syncScanFilterButtons();
-                const filteredScans = this.sortScansForDisplay(scans.filter(scan => this.matchesScanFilter(scan)));
-                if (filteredScans.length === 0) {
-                    listEl.innerHTML = '<div class="py-12 text-center text-gray-300 italic text-xs uppercase tracking-widest">No operation history found</div>';
-                    return;
-                }
-
-                listEl.innerHTML = filteredScans.map(s => {
-                    const isRunning = s.status === 'running';
-                    const isPending = s.status === 'pending';
-                    const isPaused = s.status === 'paused';
-                    const statusMeta = {
-                        running: { label: 'RUN', color: 'text-blue-600', bg: 'bg-blue-50', bar: 'bg-blue-500' },
-                        pending: { label: 'WAIT', color: 'text-orange-600', bg: 'bg-orange-50', bar: 'bg-orange-400' },
-                        pausing: { label: 'PAUSE', color: 'text-violet-600', bg: 'bg-violet-50', bar: 'bg-violet-500' },
-                        paused: { label: 'HOLD', color: 'text-violet-600', bg: 'bg-violet-50', bar: 'bg-violet-500' },
-                        cancelling: { label: 'STOP', color: 'text-orange-600', bg: 'bg-orange-50', bar: 'bg-orange-500' },
-                        cancelled: { label: 'HALT', color: 'text-gray-500', bg: 'bg-gray-50', bar: 'bg-gray-400' },
-                        failed: { label: 'FAIL', color: 'text-red-600', bg: 'bg-red-50', bar: 'bg-red-500' },
-                        finished: { label: 'DONE', color: 'text-green-600', bg: 'bg-green-50', bar: 'bg-green-500' }
-                    };
-                    const meta = statusMeta[s.status] || { label: 'TASK', color: 'text-gray-500', bg: 'bg-gray-50', bar: 'bg-gray-400' };
-                    const activeStyle = State.currentId === s.id ? 'active' : '';
-                    const published = State.publishedByScanId[s.id];
-                    const total = Math.max(0, Number(s.total) || 0);
-                    const processed = Math.max(0, Number(s.processed) || 0);
-                    const progress = total > 0 ? Math.min(100, Math.round((processed / total) * 100)) : 0;
-                    const timeStr = Utils.formatScanTime(s);
-                    const summary = Utils.formatScanSummary(s);
-
-                    return `
-                        <div onclick="Handlers.selectScan('${s.id}')" class="scan-item bg-white px-3 py-2 border border-gray-100 rounded-lg group ${activeStyle}">
-                            <div class="flex items-start justify-between gap-2">
-                                <div class="min-w-0 flex-1">
-                                    <div class="flex items-center gap-2 min-w-0">
-                                        <span class="${meta.bg} ${meta.color} px-2 py-0.5 rounded-md text-[8px] font-black uppercase tracking-widest shrink-0">${meta.label}</span>
-                                        <p class="text-[9px] font-mono text-gray-400 truncate">${s.id.split('-')[0]}</p>
-                                    </div>
-                                    <p class="text-[10px] font-black text-gray-700 truncate mt-1" title="${Utils.escapeHtml(summary)}">${Utils.escapeHtml(summary)}</p>
-                                </div>
-                                <div class="shrink-0 text-right">
-                                    <p class="text-[10px] font-black text-emerald-600">${Number(s.found || 0).toLocaleString()}</p>
-                                    <p class="text-[8px] font-black text-gray-300 uppercase tracking-widest">hits</p>
-                                </div>
-                            </div>
-
-                            <div class="mt-1.5 grid grid-cols-[1fr_auto] items-center gap-2">
-                                <div class="min-w-0">
-                                    <div class="h-1 rounded-full bg-gray-100 overflow-hidden">
-                                        <div class="${meta.bar} h-full rounded-full" style="width:${progress}%"></div>
-                                    </div>
-                                    <div class="mt-0.5 flex items-center justify-between gap-2 text-[8px] font-bold text-gray-400">
-                                        <span>${processed.toLocaleString()} / ${total.toLocaleString()}</span>
-                                        <span>${progress}%</span>
-                                    </div>
-                                </div>
-                                <div class="flex items-center gap-1 justify-end">
-                                    ${published ? `<a href="${Routes.published(published.slug)}" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation()" class="p-1 hover:bg-emerald-50 text-emerald-500 rounded" title="Open published page"><svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M7 17L17 7M17 7H9m8 0v8"/></svg></a>` : ''}
-                                    ${isPending ? `
-                                        <button onclick="event.stopPropagation(); Handlers.reorderScan('${s.id}', 'up')" class="p-1 hover:bg-blue-50 text-gray-300 hover:text-blue-500 rounded" title="Move up"><svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="3" d="M5 15l7-7 7 7"/></svg></button>
-                                        <button onclick="event.stopPropagation(); Handlers.reorderScan('${s.id}', 'down')" class="p-1 hover:bg-blue-50 text-gray-300 hover:text-blue-500 rounded" title="Move down"><svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="3" d="M19 9l-7 7-7-7"/></svg></button>
-                                    ` : ''}
-                                    ${isRunning ? `
-                                        <button onclick="event.stopPropagation(); Handlers.pauseScan('${s.id}')" class="p-1 hover:bg-amber-50 text-gray-300 hover:text-amber-600 rounded" title="Pause scan"><svg class="w-3 h-3" fill="currentColor" viewBox="0 0 24 24"><path d="M7 5h4v14H7zM13 5h4v14h-4z"/></svg></button>
-                                    ` : ''}
-                                    ${isPaused ? `
-                                        <button onclick="event.stopPropagation(); Handlers.resumeScan('${s.id}')" class="p-1 hover:bg-violet-50 text-gray-300 hover:text-violet-600 rounded" title="Resume scan"><svg class="w-3 h-3" fill="currentColor" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg></button>
-                                    ` : ''}
-                                    <button onclick="event.stopPropagation(); API.deleteScan('${s.id}')" class="p-1 hover:bg-red-50 text-gray-300 hover:text-red-500 rounded" title="Delete scan"><svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg></button>
-                                </div>
-                            </div>
-
-                            <div class="mt-1 flex items-center justify-between gap-2 text-[8px] font-black uppercase tracking-wider text-gray-300">
-                                <span>${Utils.escapeHtml(timeStr)}</span>
-                                <span>${total > 0 ? Utils.escapeHtml(s.status) : 'queued'}</span>
-                            </div>
-                        </div>
-                    `;
-                }).join('');
-            },
-
-            sortScansForDisplay(scans) {
-                const rank = {
-                    running: 0,
-                    pausing: 1,
-                    cancelling: 2,
-                    paused: 3,
-                    pending: 4,
-                    failed: 5,
-                    finished: 6,
-                    cancelled: 7
-                };
-                return [...scans].sort((a, b) => {
-                    const rankDiff = (rank[a.status] ?? 8) - (rank[b.status] ?? 8);
-                    if (rankDiff !== 0) return rankDiff;
-                    if (a.status === 'pending' && b.status === 'pending') {
-                        const priorityDiff = (Number(b.priority) || 0) - (Number(a.priority) || 0);
-                        if (priorityDiff !== 0) return priorityDiff;
-                        const aCreated = new Date(a.created_at || 0).getTime() || 0;
-                        const bCreated = new Date(b.created_at || 0).getTime() || 0;
-                        return aCreated - bCreated;
-                    }
-                    const aTime = new Date(a.finished_at || a.started_at || a.created_at || 0).getTime() || 0;
-                    const bTime = new Date(b.finished_at || b.started_at || b.created_at || 0).getTime() || 0;
-                    return bTime - aTime;
-                });
-            },
-
-            matchesScanFilter(scan) {
-                if (State.scanFilter === 'active') {
-                    return ['pending', 'running', 'pausing', 'cancelling'].includes(scan.status);
-                }
-                if (State.scanFilter === 'paused') {
-                    return scan.status === 'paused';
-                }
-                if (State.scanFilter === 'terminal') {
-                    return ['finished', 'failed', 'cancelled'].includes(scan.status);
-                }
-                return true;
-            },
-
-            syncScanFilterButtons() {
-                document.querySelectorAll('[data-scan-filter]').forEach(button => {
-                    const isActive = button.dataset.scanFilter === State.scanFilter;
-                    button.classList.toggle('bg-blue-50', isActive);
-                    button.classList.toggle('border-blue-200', isActive);
-                    button.classList.toggle('text-blue-600', isActive);
-                    button.classList.toggle('bg-gray-50', !isActive);
-                    button.classList.toggle('border-gray-200', !isActive);
-                    button.classList.toggle('text-gray-500', !isActive);
-                });
-            },
-
-            renderPublishedList() {
-                const listEl = document.getElementById('publishedList');
-                if (!State.publishedList.length) {
-                    listEl.innerHTML = '<div class="py-10 text-center text-gray-300 italic text-xs uppercase tracking-widest">No published releases</div>';
-                    return;
-                }
-
-                listEl.innerHTML = State.publishedList.map(item => `
-                    <div class="bg-white p-4 border border-gray-100 rounded-2xl flex justify-between items-start gap-3">
-                        <div class="min-w-0">
-                            <a href="${Routes.published(item.slug)}" target="_blank" rel="noopener noreferrer" class="text-[9px] font-black uppercase tracking-[0.22em] text-emerald-600 hover:text-emerald-700">${Utils.escapeHtml(item.slug)}</a>
-                            <p class="text-[10px] font-black text-gray-700 truncate mt-1">${Utils.escapeHtml(item.title)}</p>
-                            <p class="text-[9px] text-gray-400 uppercase mt-1">Hits: <span class="font-black text-gray-500">${item.result_count}</span></p>
-                        </div>
-                        <div class="flex items-center gap-2 shrink-0">
-                            <a href="${Routes.published(item.slug)}" target="_blank" rel="noopener noreferrer" class="p-1 hover:bg-emerald-50 text-gray-300 hover:text-emerald-600 rounded" title="Open published page"><svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M7 17L17 7M17 7H9m8 0v8"/></svg></a>
-                            <button onclick="Handlers.deletePublished('${item.id}')" class="p-1 hover:bg-red-50 text-gray-300 hover:text-red-500 rounded" title="Delete published release"><svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg></button>
-                        </div>
-                    </div>
-                `).join('');
-            },
-
-            syncPublishActions() {
-                const openBtn = document.getElementById('btnOpenPublished');
-                const publishBtn = document.getElementById('btnPublishCurrent');
-                const pauseBtn = document.getElementById('btnPauseCurrent');
-                const resumeBtn = document.getElementById('btnResumeCurrent');
-                const currentScan = State.scans.find(scan => scan.id === State.currentId);
-                const published = currentScan ? State.publishedByScanId[currentScan.id] : null;
-
-                openBtn.classList.add('hidden');
-                openBtn.classList.remove('inline-flex');
-                publishBtn.classList.add('hidden');
-                publishBtn.classList.remove('inline-flex');
-                publishBtn.disabled = true;
-                pauseBtn.classList.add('hidden');
-                pauseBtn.classList.remove('inline-flex');
-                pauseBtn.disabled = true;
-                resumeBtn.classList.add('hidden');
-                resumeBtn.classList.remove('inline-flex');
-                resumeBtn.disabled = true;
-
-                if (!currentScan) {
-                    openBtn.href = '#';
-                    return;
-                }
-
-                if (currentScan.status === 'running') {
-                    pauseBtn.classList.remove('hidden');
-                    pauseBtn.classList.add('inline-flex');
-                    pauseBtn.disabled = false;
-                } else if (currentScan.status === 'paused') {
-                    resumeBtn.classList.remove('hidden');
-                    resumeBtn.classList.add('inline-flex');
-                    resumeBtn.disabled = false;
-                }
-
-                if (published) {
-                    openBtn.href = Routes.published(published.slug);
-                    openBtn.classList.remove('hidden');
-                    openBtn.classList.add('inline-flex');
-                } else if (
-                    currentScan.found > 0 &&
-                    currentScan.status === 'finished'
-                ) {
-                    publishBtn.classList.remove('hidden');
-                    publishBtn.classList.add('inline-flex');
-                    publishBtn.disabled = false;
-                }
-            },
-
-            populateDictionarySelect() {
-                const selects = document.querySelectorAll('.dict-select');
-                const currentValues = Array.from(selects).map(sel => sel.value);
-                const optionsHtml = '<option value="">-- Select a dictionary --</option>' +
-                    State.dictionaries.map(d => `<option value="${d.id}" data-wc="${d.word_count}">${Utils.escapeHtml(d.name)} (${d.word_count.toLocaleString()} words)</option>`).join('');
-                selects.forEach((sel, i) => {
-                    sel.innerHTML = optionsHtml;
-                    if (currentValues[i]) sel.value = currentValues[i];
-                    sel.onchange = () => UI.updateDictEstimate();
-                });
-                this.updateDictEstimate();
-            },
-
-            addDictSlot() {
-                const container = document.getElementById('dictSlotsContainer');
-                const slotIndex = State.dictSlots;
-                const slotDiv = document.createElement('div');
-                slotDiv.className = 'dict-slot space-y-1';
-                slotDiv.dataset.slot = slotIndex;
-                const optionsHtml = '<option value="">-- Select a dictionary --</option>' +
-                    State.dictionaries.map(d => `<option value="${d.id}" data-wc="${d.word_count}">${Utils.escapeHtml(d.name)} (${d.word_count.toLocaleString()} words)</option>`).join('');
-                slotDiv.innerHTML = `
-                    <div class="flex items-center justify-between">
-                        <label class="text-[10px] font-black text-gray-500 uppercase">Dictionary ${slotIndex + 1}</label>
-                        <button type="button" onclick="UI.removeDictSlot(${slotIndex})" class="text-[9px] text-red-400 hover:text-red-600 font-black uppercase">Remove</button>
-                    </div>
-                    <select class="dict-select w-full border border-gray-200 p-2.5 rounded-xl bg-gray-50 focus:bg-white focus:ring-4 focus:ring-blue-50 outline-none transition-all text-sm font-bold cursor-pointer" onchange="UI.updateDictEstimate()">
-                        ${optionsHtml}
-                    </select>
-                `;
-                container.appendChild(slotDiv);
-                State.dictSlots++;
-                this.updateDictEstimate();
-            },
-
-            removeDictSlot(index) {
-                const slot = document.querySelector(`.dict-slot[data-slot="${index}"]`);
-                if (slot) slot.remove();
-                State.dictSlots--;
-                this.updateDictEstimate();
-            },
-
-            updateDictEstimate() {
-                const selects = document.querySelectorAll('.dict-select');
-                const estimateEl = document.getElementById('dictEstimate');
-                const countEl = document.getElementById('dictEstimateCount');
-                const startBtn = document.querySelector('[onclick="Handlers.startScan()"]');
-                let product = 1;
-                let hasAllSelected = true;
-                for (const sel of selects) {
-                    const opt = sel.options[sel.selectedIndex];
-                    if (!opt || !opt.value) { hasAllSelected = false; break; }
-                    const wc = parseInt(opt.dataset.wc || '0');
-                    product *= wc || 1;
-                }
-                if (hasAllSelected && State.dictSlots >= 1) {
-                    estimateEl.classList.remove('hidden');
-                    const formatted = product.toLocaleString();
-                    countEl.innerText = formatted;
-                    if (product > 2000000) {
-                        countEl.className = 'text-red-600';
-                        if (startBtn) { startBtn.disabled = true; startBtn.classList.add('opacity-50', 'cursor-not-allowed'); }
-                    } else {
-                        countEl.className = 'text-blue-600';
-                        if (startBtn) { startBtn.disabled = false; startBtn.classList.remove('opacity-50', 'cursor-not-allowed'); }
-                    }
-                } else {
-                    estimateEl.classList.add('hidden');
-                    if (startBtn) { startBtn.disabled = false; startBtn.classList.remove('opacity-50', 'cursor-not-allowed'); }
-                }
-            },
-
-            syncStatusPanel(data) {
-                const statusText = document.getElementById('statusText');
-                statusText.innerText = data.status.toUpperCase();
-                statusText.className = "text-[10px] font-black tracking-widest status-" + data.status;
-
-                document.getElementById('progress').innerText = data.processed;
-                document.getElementById('total').innerText = data.total;
-                document.getElementById('progressInline').innerText = data.processed;
-                document.getElementById('totalInline').innerText = data.total;
-
-                const foundEl = document.getElementById('found');
-                const oldFound = parseInt(foundEl.innerText);
-                if (data.found > oldFound) {
-                    foundEl.classList.remove('count-update');
-                    void foundEl.offsetWidth;
-                    foundEl.classList.add('count-update');
-                }
-                foundEl.innerText = data.found;
-
-                const deferredEl = document.getElementById('deferred');
-                if (deferredEl) {
-                    deferredEl.innerText = data.deferred || 0;
-                }
-
-                const pct = data.total > 0 ? Math.min(100, Math.round((data.processed / data.total) * 100)) : 0;
-                document.getElementById('percentage').innerText = pct;
-                document.getElementById('percentageInline').innerText = pct;
-                document.getElementById('progressBar').style.width = pct + '%';
-
-                this.syncStreamMetrics(data);
-                if (data.status === 'finished' && data.found > 0) document.getElementById('btnRescan').classList.remove('hidden');
-                if (!['finished', 'failed', 'paused', 'cancelled'].includes(data.status)) {
-                    document.getElementById('btnRescan').classList.add('hidden');
-                }
-
-                this.syncPublishActions();
-            },
-
-            syncStreamMetrics(data) {
-                const processed = Number(data.processed) || 0;
-                const total = Number(data.total) || 0;
-                const now = performance.now();
-                const previous = State.statusSample;
-                State.statusSample = { processed, at: now };
-
-                const throughputEl = document.getElementById('throughputInline');
-                const etaEl = document.getElementById('etaInline');
-                if (!throughputEl || !etaEl || !previous || now <= previous.at || processed <= previous.processed) {
-                    if (data.status !== 'running') {
-                        throughputEl?.classList.add('hidden');
-                        etaEl?.classList.add('hidden');
-                    }
-                    return;
-                }
-
-                const rate = (processed - previous.processed) / ((now - previous.at) / 1000);
-                if (!Number.isFinite(rate) || rate <= 0) return;
-                throughputEl.innerText = `${Math.round(rate)}/s`;
-                throughputEl.classList.remove('hidden');
-
-                const remaining = Math.max(0, total - processed);
-                const etaSeconds = Math.ceil(remaining / rate);
-                etaEl.innerText = `ETA ${Utils.formatDuration(etaSeconds)}`;
-                etaEl.classList.toggle('hidden', data.status !== 'running' || remaining === 0);
-            },
-
-            renderResults() {
-                const tableBody = document.getElementById('resultsTable');
-                const candidateNotice = document.getElementById('candidateNotice');
-                candidateNotice.classList.toggle('hidden', State.currentResults.length === 0);
-                if (State.currentResults.length === 0) {
-                    tableBody.innerHTML = '<tr><td colspan="3" class="p-20 text-center text-gray-300 italic text-xs uppercase tracking-widest">No domains without registration records detected</td></tr>';
-                    return;
-                }
-
-                const filtered = this.getFilteredResults();
-                const selectAll = document.getElementById('selectAll');
-                selectAll.checked = filtered.length > 0 && filtered.every(r => State.selectedDomains.has(r.domain));
-
-                if (filtered.length === 0) {
-                    tableBody.innerHTML = '<tr><td colspan="3" class="p-20 text-center text-gray-300 italic text-xs uppercase tracking-widest">Active filter matched no results</td></tr>';
-                    return;
-                }
-
-                const limit = Math.min(filtered.length, 500);
-                const display = filtered.slice(0, limit);
-
-                let html = display.map(r => `
-                    <tr class="group hover:bg-gray-50 transition-colors ${State.selectedDomains.has(r.domain) ? 'bg-blue-50/50' : ''}">
-                        <td class="p-4 text-center">
-                            <input type="checkbox" onchange="Handlers.toggleDomain('${r.domain}')" 
-                                   ${State.selectedDomains.has(r.domain) ? 'checked' : ''} 
-                                   class="w-4 h-4 rounded border-gray-300 text-blue-600 focus:ring-blue-500 cursor-pointer">
-                        </td>
-                        <td class="p-4 cursor-pointer" onclick="Handlers.toggleDomain('${r.domain}')">
-                            <span class="text-lg font-black font-mono text-gray-900">${r.domain}</span>
-                        </td>
-                        <td class="whitespace-nowrap p-4 text-center">
-                            <a href="https://www.spaceship.com/domain-search/?query=${encodeURIComponent(r.domain)}" target="_blank" rel="noopener noreferrer"
-                               class="inline-flex min-w-[7.5rem] items-center justify-center whitespace-nowrap rounded-xl border border-blue-100 bg-blue-50 px-4 py-2 text-[9px] font-black uppercase tracking-widest text-blue-600 transition-all hover:bg-blue-600 hover:text-white">Check Purchase</a>
-                        </td>
-                    </tr>
-                `).join('');
-
-                if (filtered.length > 500) {
-                    html += `<tr><td colspan="3" class="p-8 text-center text-gray-400 text-xs font-bold uppercase tracking-widest">Viewing limited to 500 entries (Total Candidates: ${filtered.length})</td></tr>`;
-                } else {
-                    const currentScan = State.scans.find(item => item.id === State.currentId);
-                    if (currentScan && currentScan.found > State.currentResults.length) {
-                        html += `<tr><td colspan="3" class="p-8 text-center text-gray-400 text-xs font-bold uppercase tracking-widest">Loaded ${State.currentResults.length} of ${currentScan.found} unregistered candidates</td></tr>`;
-                    }
-                }
-
-                tableBody.innerHTML = html;
-            },
-
-            scheduleResultsRender() {
-                if (State.resultRenderScheduled) return;
-                State.resultRenderScheduled = true;
-                requestAnimationFrame(() => {
-                    State.resultRenderScheduled = false;
-                    this.renderResults();
-                });
-            },
-
-            scheduleLogRender() {
-                if (State.streamRenderScheduled) return;
-                State.streamRenderScheduled = true;
-                requestAnimationFrame(() => {
-                    State.streamRenderScheduled = false;
-                    this.renderLogStream(State.streamLogs);
-                });
-            },
-
-            renderLogStream(logs) {
-                const consoleEl = document.getElementById('logConsole');
-                if (!consoleEl) return;
-                const entries = this.getFilteredLogEntries(logs);
-                const shouldFollow = State.logFollowEnabled && !State.logUserScrolledAway;
-
-                consoleEl.classList.toggle('domain-grid', State.streamView === 'activity');
-                consoleEl.classList.toggle('stream-log-list', State.streamView === 'logs');
-                consoleEl.innerHTML = State.streamView === 'logs'
-                    ? this.renderLogRows(entries)
-                    : this.renderActivity(entries);
-
-                if (!entries.length) {
-                    consoleEl.innerHTML = `<div class="text-gray-600 text-xs italic w-full ${State.streamView === 'activity' ? 'activity-empty' : ''}">No events match the current view.</div>`;
-                }
-                if (shouldFollow) {
-                    consoleEl.scrollTop = consoleEl.scrollHeight;
-                    State.logNewCount = 0;
-                }
-                this.updateStreamMeta(entries.length, logs.length);
-            },
-
-            getFilteredLogEntries(logs) {
-                const query = State.logQuery.trim().toLowerCase();
-                return logs
-                    .map(log => ({ log, status: Utils.formatLogMessage(log) }))
-                    .filter(({ log, status }) => {
-                        const tag = String(status.tag || '').toUpperCase();
-                        const level = String(log.level || 'INFO').toUpperCase();
-                        const isResult = ['NO RECORD', 'TAKEN'].includes(tag);
-                        const isRetry = tag.includes('RETRY') || tag === 'THROTTLE';
-                        const isError = level === 'ERROR' || ['ERR', 'UNKNOWN'].includes(tag) || tag === 'RETRY EXHAUSTED';
-                        if (State.logFilter === 'results' && !isResult) return false;
-                        if (State.logFilter === 'retry' && !isRetry) return false;
-                        if (State.logFilter === 'errors' && !isError) return false;
-                        if (!query) return true;
-                        return [status.domain, status.tag, status.detail, log.message]
-                            .filter(Boolean)
-                            .some(value => String(value).toLowerCase().includes(query));
-                    });
-            },
-
-            renderActivity(entries) {
-                const domainStates = new Map();
-                const domainOrder = [];
-                const systemLines = [];
-
-                for (const entry of entries) {
-                    const { status } = entry;
-                    if (status.domain) {
-                        if (domainStates.has(status.domain)) {
-                            domainOrder.splice(domainOrder.indexOf(status.domain), 1);
-                        }
-                        domainOrder.push(status.domain);
-                        domainStates.set(status.domain, status);
-                    } else if (status.tag && !['SCAN', 'QUEUED'].includes(status.tag)) {
-                        systemLines.push(entry);
-                    }
-                }
-
-                const visibleDomains = domainOrder.slice(-LOG_STREAM_WINDOW_SIZE);
-                const latestDomain = visibleDomains[visibleDomains.length - 1];
-                const animateLatest = latestDomain && latestDomain !== State.lastActivityDomain;
-                State.lastActivityDomain = latestDomain;
-                let html = visibleDomains
-                    .map(domain => Utils.renderDomainCard(domainStates.get(domain), animateLatest && domain === latestDomain))
-                    .join('');
-
-                const recentSystem = systemLines.slice(-3);
-                if (recentSystem.length) {
-                    html += recentSystem.map(({ log, status }) => Utils.renderSystemLine(status, log)).join('');
-                }
-                return html;
-            },
-
-            renderLogRows(entries) {
-                return entries.map(({ log, status }) => {
-                    const level = Utils.streamLevel(log, status);
-                    const detail = status.detail || log.message || status.tag || '';
-                    return `<div class="stream-log-row" title="${Utils.escapeHtml(detail)}">
-                        <time class="stream-log-time">${Utils.escapeHtml(Utils.formatLogTime(log.created_at))}</time>
-                        <span class="stream-level ${level.css}">${Utils.escapeHtml(level.label)}</span>
-                        <span class="stream-log-domain">${Utils.escapeHtml(status.domain || 'SYSTEM')}</span>
-                        <span class="stream-log-detail">${Utils.escapeHtml(detail)}</span>
-                    </div>`;
-                }).join('');
-            },
-
-            updateStreamMeta(visibleCount, totalCount) {
-                const meta = document.getElementById('streamMeta');
-                if (meta) {
-                    meta.innerText = visibleCount === totalCount
-                        ? `${totalCount} events`
-                        : `${visibleCount} of ${totalCount} events`;
-                }
-                const button = document.getElementById('streamNewEvents');
-                if (button) {
-                    button.innerText = `${State.logNewCount} new event${State.logNewCount === 1 ? '' : 's'}`;
-                    button.classList.toggle('hidden', State.logNewCount === 0 || !State.logUserScrolledAway);
-                }
-            },
-
-            getFilteredResults(source = State.currentResults) {
-                const query = document.getElementById('domainSearch').value.trim();
-                let filtered = [...source];
-
-                if (query) {
-                    const re = Utils.compileSearchRegex(query);
-                    filtered = re ? filtered.filter(r => re.test(r.domain)) : filtered.filter(r => r.domain.toLowerCase().includes(query.toLowerCase()));
-                }
-
-                filtered.sort((a, b) => {
-                    const res = a.domain.localeCompare(b.domain);
-                    return State.sortDirection === 'asc' ? res : -res;
-                });
-
-                return filtered;
-            },
-
-            applySearch(q) {
-                document.getElementById('domainSearch').value = q;
-                this.renderResults();
-            },
-
-            debouncedRender() {
-                if (State.searchTimeout) clearTimeout(State.searchTimeout);
-                State.searchTimeout = setTimeout(() => this.renderResults(), 300);
-            },
-
-            toggleSelectAll() {
-                const checked = document.getElementById('selectAll').checked;
-                if (checked) this.getFilteredResults().forEach(r => State.selectedDomains.add(r.domain));
-                else State.selectedDomains.clear();
-                this.renderResults();
-            },
-
-            toggleSort() {
-                State.sortDirection = State.sortDirection === 'asc' ? 'desc' : 'asc';
-                document.getElementById('sortIcon').style.transform = State.sortDirection === 'asc' ? 'rotate(0deg)' : 'rotate(180deg)';
-                this.renderResults();
-            },
-
-            setStreamConnection(state) {
-                const connection = document.getElementById('streamConnection');
-                if (!connection) return;
-                const normalized = ['live', 'reconnecting', 'closed'].includes(state) ? state : 'closed';
-                const labels = { live: 'Live', reconnecting: 'Reconnecting', closed: 'Offline' };
-                connection.className = `stream-connection stream-connection-${normalized}`;
-                connection.innerText = labels[normalized];
-                State.streamConnected = normalized === 'live';
-            },
-
-            setStreamView(view) {
-                State.streamView = view === 'logs' ? 'logs' : 'activity';
-                for (const tab of document.querySelectorAll('[role="tab"]')) {
-                    const active = tab.id === `streamTab${State.streamView === 'logs' ? 'Logs' : 'Activity'}`;
-                    tab.classList.toggle('active', active);
-                    tab.setAttribute('aria-selected', String(active));
-                }
-                this.scheduleLogRender();
-            },
-
-            setLogFilter(filter) {
-                State.logFilter = ['all', 'results', 'retry', 'errors'].includes(filter) ? filter : 'all';
-                for (const button of document.querySelectorAll('[data-log-filter]')) {
-                    button.classList.toggle('active', button.dataset.logFilter === State.logFilter);
-                }
-                this.scheduleLogRender();
-            },
-
-            setLogQuery(query) {
-                State.logQuery = query || '';
-                this.scheduleLogRender();
-            },
-
-            setLogFollow(enabled) {
-                State.logFollowEnabled = Boolean(enabled);
-                if (State.logFollowEnabled) {
-                    State.logUserScrolledAway = false;
-                    State.logNewCount = 0;
-                    const consoleEl = document.getElementById('logConsole');
-                    if (consoleEl) consoleEl.scrollTop = consoleEl.scrollHeight;
-                }
-                this.updateStreamMeta(this.getFilteredLogEntries(State.streamLogs).length, State.streamLogs.length);
-            },
-
-            handleLogScroll() {
-                const consoleEl = document.getElementById('logConsole');
-                if (!consoleEl) return;
-                const atBottom = consoleEl.scrollHeight - consoleEl.scrollTop - consoleEl.clientHeight < 24;
-                State.logUserScrolledAway = !atBottom;
-                if (atBottom) State.logNewCount = 0;
-                this.updateStreamMeta(this.getFilteredLogEntries(State.streamLogs).length, State.streamLogs.length);
-            },
-
-            showNewEvents() {
-                State.logUserScrolledAway = false;
-                State.logNewCount = 0;
-                const checkbox = document.getElementById('logFollow');
-                if (checkbox) checkbox.checked = true;
-                State.logFollowEnabled = true;
-                const consoleEl = document.getElementById('logConsole');
-                if (consoleEl) consoleEl.scrollTo({ top: consoleEl.scrollHeight, behavior: 'smooth' });
-                this.updateStreamMeta(this.getFilteredLogEntries(State.streamLogs).length, State.streamLogs.length);
-            },
-
-            clearStreamView() {
-                State.streamLogs = [];
-                State.logNewCount = 0;
-                State.lastActivityDomain = null;
-                this.renderLogStream(State.streamLogs);
-            },
-
-            async copyVisibleLogs() {
-                const text = this.getFilteredLogEntries(State.streamLogs)
-                    .map(({ log, status }) => `${Utils.formatLogTime(log.created_at)} ${status.tag || 'LOG'} ${status.domain || 'SYSTEM'} ${status.detail || log.message || ''}`)
-                    .join('\n');
-                if (!text || !navigator.clipboard) return;
-                try {
-                    await navigator.clipboard.writeText(text);
-                    const meta = document.getElementById('streamMeta');
-                    if (meta) meta.innerText = 'Copied visible events';
-                } catch (_) { /* Clipboard access may be unavailable on HTTP. */ }
-            }
-        };
-
-        /**
-         * Interactivity Handlers
-         */
-        const Handlers = {
-            async selectScan(id) {
-                API.closeScanStream();
-                State.currentId = id;
-                State.lastLogId = 0;
-                State.selectedDomains.clear();
-                State.lastActivityDomain = null;
-                State.currentResults = [];
-                State.resultDomains.clear();
-                document.getElementById('currentId').innerText = id;
-                document.getElementById('statusArea').classList.remove('hidden');
-                document.getElementById('logConsole').innerHTML = '<div class="text-gray-600 italic">Streaming data interface...</div>';
-                UI.syncPublishActions();
-                const resultAfter = await API.loadResults(id);
-                if (State.currentId !== id) return;
-                API.openScanStream(id, resultAfter);
-                API.loadRecentScans();
-            },
-
-            setScanFilter(filter) {
-                State.scanFilter = filter;
-                UI.renderScanList(State.scans);
-            },
-
-            async startScan() {
-                let payload = {};
-
-                if (State.taskMode === 'combinatorial') {
-                    payload = {
-                        length: parseInt(document.getElementById('length').value),
-                        suffix: document.getElementById('suffix').value,
-                        pattern: document.getElementById('pattern').value,
-                    };
-                } else if (State.taskMode === 'dictionary') {
-                    const selects = document.querySelectorAll('.dict-select');
-                    const selectedDictIds = Array.from(selects).map(s => s.value).filter(v => v);
-
-                    if (selectedDictIds.length === 0) {
-                        alert("Please select at least one dictionary.");
-                        return;
-                    }
-
-                    const template = document.getElementById('dict_template').value.trim() || '{0}';
-
-                    payload = {
-                        dictionary_ids: selectedDictIds,
-                        format_template: template,
-                        suffix: document.getElementById('dict_suffix').value,
-                        length: 1,
-                        pattern: "d",
-                        regex: null,
-                    };
-                }
-
-                try {
-                    const newId = await API.fetchJson('api/scan', {
-                        method: 'POST',
-                        headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify(payload)
-                    });
-                    this.selectScan(newId);
-                } catch (e) { alert(e.message); }
-            },
-
-            async rescanTask() {
-                const scan = State.scans.find(item => item.id === State.currentId);
-                if (!scan || scan.found === 0) return;
-                if (scan.found > 50000) {
-                    alert('A rescan can contain at most 50,000 domains. Export the list and split it into smaller scans.');
-                    return;
-                }
-                try {
-                    const results = scan.found > State.currentResults.length
-                        ? await API.loadAllResults(State.currentId)
-                        : State.currentResults;
-                    const newId = await API.fetchJson('api/scan', {
-                        method: 'POST',
-                        headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify({ domains: results.map(r => r.domain) })
-                    });
-                    this.selectScan(newId);
-                } catch (e) { alert(e.message); }
-            },
-
-            async reorderScan(id, direction) {
-                try {
-                    await API.fetchJson(`api/scan/${id}/reorder`, {
-                        method: 'POST',
-                        headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify({ direction })
-                    });
-                    API.loadRecentScans();
-                } catch (e) { console.error(e); }
-            },
-
-            async pauseScan(id) {
-                if (!id) return;
-                try {
-                    const resp = await fetch(Routes.api(`api/scan/${id}/pause`), { method: 'POST' });
-                    if (!resp.ok && resp.status !== 202 && resp.status !== 204) {
-                        const payload = await resp.json().catch(() => ({ error: `HTTP ${resp.status}` }));
-                        throw new Error(payload.error || 'Pause failed');
-                    }
-                    API.loadRecentScans();
-                } catch (e) { alert(e.message); }
-            },
-
-            async resumeScan(id) {
-                if (!id) return;
-                try {
-                    const resp = await fetch(Routes.api(`api/scan/${id}/resume`), { method: 'POST' });
-                    if (!resp.ok && resp.status !== 202 && resp.status !== 204) {
-                        const payload = await resp.json().catch(() => ({ error: `HTTP ${resp.status}` }));
-                        throw new Error(payload.error || 'Resume failed');
-                    }
-                    this.selectScan(id);
-                } catch (e) { alert(e.message); }
-            },
-
-            async deletePublished(id) {
-                const published = State.publishedList.find(item => item.id === id);
-                if (!published) return;
-                if (!confirm(`Delete published release "${published.title}"?`)) return;
-
-                try {
-                    const resp = await fetch(Routes.api(`api/published/${id}`), { method: 'DELETE' });
-                    if (!resp.ok && resp.status !== 204) {
-                        const payload = await resp.json().catch(() => ({ error: `HTTP ${resp.status}` }));
-                        throw new Error(payload.error || 'Delete failed');
-                    }
-
-                    State.publishedList = State.publishedList.filter(item => item.id !== id);
-                    delete State.publishedByScanId[published.scan_id];
-                    UI.renderPublishedList();
-                    UI.renderScanList(State.scans);
-                    UI.syncPublishActions();
-                } catch (e) { alert(e.message); }
-            },
-
-            async publishCurrent() {
-                if (!State.currentId) return;
-                await this.publishScan(State.currentId);
-            },
-
-            async publishScan(id) {
-                const scan = State.scans.find(item => item.id === id);
-                if (!scan) return;
-                if (scan.found <= 0) {
-                    alert('No domains without registration records to publish.');
-                    return;
-                }
-                if (scan.status !== 'finished') {
-                    alert('Only finished scans can be published.');
-                    return;
-                }
-
-                const defaultTitle = Utils.buildPublishTitle(scan);
-                const title = prompt('Publish title', defaultTitle);
-                if (title === null) return;
-                if (!title.trim()) {
-                    alert('Publish title cannot be empty.');
-                    return;
-                }
-
-                const defaultDescription = Utils.buildPublishDescription(scan);
-                const description = prompt('Publish description (optional)', defaultDescription);
-                if (description === null) return;
-
-                try {
-                    const published = await API.fetchJson(`api/scan/${id}/publish`, {
-                        method: 'POST',
-                        headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify({
-                            title: title.trim(),
-                            description: description.trim() || null
-                        })
-                    });
-
-                    State.publishedByScanId[published.scan_id] = published;
-                    State.publishedList = [
-                        published,
-                        ...State.publishedList.filter(item => item.id !== published.id)
-                    ];
-                    UI.renderPublishedList();
-                    UI.renderScanList(State.scans);
-                    UI.syncPublishActions();
-                } catch (e) { alert(e.message); }
-            },
-
-            async clearTerminalScans() {
-                const terminalScans = State.scans.filter(scan => ['finished', 'failed', 'cancelled'].includes(scan.status));
-                if (!terminalScans.length) {
-                    alert('No terminal scans to clear.');
-                    return;
-                }
-
-                if (!confirm(`Delete ${terminalScans.length} terminal scans from local history?`)) return;
-
-                let failed = 0;
-                for (const scan of terminalScans) {
-                    try {
-                        const resp = await fetch(Routes.api(`api/scan/${scan.id}`), { method: 'DELETE' });
-                        if (!resp.ok) failed += 1;
-                    } catch (_) {
-                        failed += 1;
-                    }
-                }
-
-                if (State.currentId && terminalScans.some(scan => scan.id === State.currentId)) {
-                    API.closeScanStream();
-                    State.currentId = null;
-                    document.getElementById('statusArea').classList.add('hidden');
-                    State.currentResults = [];
-                    State.resultDomains.clear();
-                    UI.syncPublishActions();
-                    UI.renderResults();
-                }
-
-                await API.loadRecentScans();
-                if (failed > 0) {
-                    alert(`${failed} scans could not be deleted.`);
-                }
-            },
-
-            toggleDomain(domain) {
-                if (State.selectedDomains.has(domain)) State.selectedDomains.delete(domain);
-                else State.selectedDomains.add(domain);
-                UI.renderResults();
-            },
-
-            async exportResults() {
-                let data;
-                if (State.selectedDomains.size > 0) {
-                    data = Array.from(State.selectedDomains);
-                } else {
-                    const scan = State.scans.find(item => item.id === State.currentId);
-                    const results = scan && scan.found > State.currentResults.length
-                        ? await API.loadAllResults(State.currentId)
-                        : State.currentResults;
-                    data = UI.getFilteredResults(results).map(r => r.domain);
-                }
-                if (data.length === 0) return;
-                const blob = new Blob([data.join('\n')], { type: 'text/plain' });
-                const a = Object.assign(document.createElement('a'), {
-                    href: URL.createObjectURL(blob),
-                    download: `export_${State.currentId ? State.currentId.split('-')[0] : 'domains'}.txt`
-                });
-                a.click();
-                URL.revokeObjectURL(a.href);
-            }
-        };
-
-        /**
-         * Utilities and Logic
-         */
-        const Utils = {
-            escapeHtml: v => String(v).replace(/[&<>"']/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m])),
-            parseJson: value => {
-                try { return JSON.parse(value); } catch (_) { return null; }
-            },
-
-            formatScanSummary(s) {
-                if (s.has_domains) return `List: ${s.total || '0'} items`;
-                if (s.has_dictionary) return `Dict: ${s.total || '0'} × ${s.suffix || ''}`;
-                const label = { d: '0-9', D: 'a-z', a: 'a-z0-9' }[s.pattern] || '?';
-                const parts = [`${s.length}${s.suffix || ''} (${label})`];
-                if (s.regex) parts.push(`RX:${s.regex}`);
-                return parts.join(' | ');
-            },
-
-            formatScanTime(s) {
-                const value = s.finished_at || s.started_at || s.created_at;
-                if (!value) return s.status === 'pending' ? 'QUEUED' : 'ACTIVE';
-                return String(value).split('.')[0].replace('T', ' ');
-            },
-
-            buildPublishTitle(scan) {
-                return `Unregistered candidates for ${this.formatScanSummary(scan)}`;
-            },
-
-            buildPublishDescription(scan) {
-                return `Published results generated from scan ${scan.id.split('-')[0]} with ${scan.found} domains lacking registration records. Purchase availability is not confirmed.`;
-            },
-
-            compileSearchRegex(q) {
-                try {
-                    const m = q.match(/^\/(.+)\/([a-z]*)$/i);
-                    return m ? new RegExp(m[1], m[2] || 'i') : new RegExp(q, 'i');
-                } catch (_) { return null; }
-            },
-
-            formatLogMessage(log) {
-                const parsed = this.parseJson(log.message);
-
-                if (parsed && parsed.event) {
-                    const chipMap = {
-                        'task.picked': { tag: 'TASK', css: 'card-system' },
-                        'task.cancelled': { tag: 'HALT', css: 'card-system' },
-                        'task.paused': { tag: 'PAUSED', css: 'card-system' },
-                        'task.summary': { tag: 'DONE', css: 'card-system' },
-                        'task.config': { tag: 'CONFIG', css: 'card-system' },
-                        'task.signal_changed': { tag: 'SIGNAL', css: 'card-system' },
-                        'task.exception_replay_scheduled': { tag: 'REPLAY', css: 'card-system' },
-                        'task.throttle_adjusted': { tag: 'THROTTLE', css: 'card-system' },
-                        'storage.counters_persist_failed': { tag: 'STORAGE', css: 'card-error' },
-                        'storage.result_batch_persist_failed': { tag: 'STORAGE', css: 'card-error' },
-                        'domain.queued': { tag: 'QUEUED', css: 'card-queued' },
-                        'domain.scanning': { tag: 'SCAN', css: 'card-scanning' },
-                        'domain.trace': { tag: 'TRACE', css: 'card-trace' },
-                        'domain.no_registration_record': { tag: 'NO RECORD', css: 'card-no-record' },
-                        // Legacy logs used "available" for the absence of a registration record.
-                        // Keep the UI aligned with the current semantics: purchase availability is not confirmed.
-                        'domain.available': { tag: 'NO RECORD', css: 'card-no-record' },
-                        'domain.registered': { tag: 'TAKEN', css: 'card-registered' },
-                        'domain.registration_status_unknown': { tag: 'UNKNOWN', css: 'card-unknown' },
-                        'domain.deferred_retry_recorded': { tag: 'RETRY', css: 'card-retry' },
-                        'domain.retry_exhausted': { tag: 'RETRY EXHAUSTED', css: 'card-error' },
-                        'domain.error': { tag: 'ERR', css: 'card-error' }
-                    };
-                    const meta = chipMap[parsed.event] || { tag: parsed.event.split('.').pop().toUpperCase(), css: 'card-system' };
-                    const detailMap = {
-                        'domain.available': 'No registration record found (legacy signal)',
-                        'domain.no_registration_record': 'No registration record found',
-                        'domain.registered': 'Registration record found',
-                        'domain.registration_status_unknown': 'Registration status is unknown'
-                    };
-                    return {
-                        tag: meta.tag,
-                        domain: parsed.domain || null,
-                        detail: parsed.message || this.formatFields(parsed.fields) || detailMap[parsed.event] || parsed.event,
-                        cardClass: meta.css,
-                        event: parsed.event
-                    };
-                }
-
-                // Fallback for plain messages
-                return { tag: log.level || 'LOG', domain: null, detail: log.message, cardClass: 'card-system', event: 'plain' };
-            },
-
-            formatFields: f => f ? Object.entries(f).filter(([_, v]) => v != null).map(([k, v]) => `${k}=${v}`).join(' | ') : '',
-
-            formatLogTime(value) {
-                const date = new Date(value || 0);
-                if (Number.isNaN(date.getTime())) return '--:--:--';
-                return date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false });
-            },
-
-            formatDuration(seconds) {
-                if (!Number.isFinite(seconds) || seconds < 0) return '--';
-                const minutes = Math.floor(seconds / 60);
-                const remainder = Math.floor(seconds % 60);
-                return minutes > 0 ? `${minutes}m ${String(remainder).padStart(2, '0')}s` : `${remainder}s`;
-            },
-
-            streamLevel(log, status) {
-                const tag = String(status.tag || '').toUpperCase();
-                const level = String(log.level || '').toUpperCase();
-                if (['NO RECORD', 'TAKEN'].includes(tag)) return { label: 'RESULT', css: 'stream-level-result' };
-                if (level === 'ERROR' || ['ERR', 'UNKNOWN', 'RETRY EXHAUSTED', 'STORAGE'].includes(tag)) {
-                    return { label: 'ERROR', css: 'stream-level-error' };
-                }
-                if (level === 'WARN' || tag === 'RETRY' || tag === 'THROTTLE') {
-                    return { label: 'WARN', css: 'stream-level-warn' };
-                }
-                return { label: 'INFO', css: 'stream-level-info' };
-            },
-
-            renderDomainCard(s, animate = false) {
-                const cardClass = s.cardClass || 'card-scanning';
-                const shortTag = {
-                    'NO RECORD': 'NO REC',
-                    'RETRY EXHAUSTED': 'FAILED'
-                }[s.tag] || (s.tag.length > 7 ? s.tag.slice(0, 6) : s.tag);
-                const animStyle = animate ? '' : ' style="animation: none;"';
-                return `<div class="domain-card ${cardClass}"${animStyle}><span class="card-name" title="${Utils.escapeHtml(s.domain)}">${Utils.escapeHtml(s.domain)}</span><span class="card-badge" title="${Utils.escapeHtml(s.tag)}">${Utils.escapeHtml(shortTag)}</span></div>`;
-            },
-            renderSystemLine(s, log) {
-                const level = Utils.streamLevel(log, s);
-                const detail = s.detail ? Utils.escapeHtml(s.detail) : '';
-                return `<div class="console-break"><span class="stream-log-time">${Utils.escapeHtml(Utils.formatLogTime(log.created_at))}</span> <span class="stream-level ${level.css}">${Utils.escapeHtml(level.label)}</span> <span>${Utils.escapeHtml(s.tag)}</span> ${detail}</div>`;
-            }
-        };
-
-        function setupSuffixAutocomplete(inputId, dropdownId) {
-            const input = document.getElementById(inputId);
-            const dropdown = document.getElementById(dropdownId);
-            if (!input || !dropdown) return;
-
-            let activeIndex = -1;
-            let currentMatches = [];
-
-            function renderMatches(matches) {
-                currentMatches = matches;
-                if (matches.length === 0) {
-                    dropdown.classList.add('hidden');
-                    return;
-                }
-
-                dropdown.innerHTML = matches.map((match, idx) => {
-                    const activeClass = idx === activeIndex ? 'bg-blue-50 text-blue-600' : 'text-gray-700 hover:bg-gray-50';
-                    return `
-                        <div class="px-4 py-2 cursor-pointer transition-colors text-xs font-bold uppercase tracking-wider ${activeClass}" 
-                             data-index="${idx}">
-                            ${match}
-                        </div>
-                    `;
-                }).join('');
-                dropdown.classList.remove('hidden');
-            }
-
-            function selectMatch(match) {
-                input.value = match;
-                dropdown.classList.add('hidden');
-                input.dispatchEvent(new Event('input'));
-                input.dispatchEvent(new Event('change'));
-            }
-
-            function filter() {
-                const val = input.value.trim().toLowerCase();
-                let matches = State.tlds || [];
-                if (val) {
-                    const cleanQuery = val.startsWith('.') ? val.slice(1) : val;
-                    matches = matches.filter(tld => {
-                        const cleanTld = tld.startsWith('.') ? tld.slice(1) : tld;
-                        return cleanTld.toLowerCase().includes(cleanQuery.toLowerCase());
-                    });
-                }
-                
-                // Limit to 10 candidates
-                matches = matches.slice(0, 10);
-                activeIndex = -1;
-                renderMatches(matches);
-            }
-
-            input.addEventListener('focus', filter);
-            input.addEventListener('input', filter);
-
-            dropdown.addEventListener('click', (e) => {
-                const item = e.target.closest('[data-index]');
-                if (item) {
-                    const idx = parseInt(item.getAttribute('data-index'));
-                    const match = currentMatches[idx];
-                    if (match !== undefined) {
-                        selectMatch(match);
-                    }
-                }
-            });
-
-            input.addEventListener('keydown', (e) => {
-                if (dropdown.classList.contains('hidden')) return;
-
-                if (e.key === 'ArrowDown') {
-                    e.preventDefault();
-                    activeIndex = (activeIndex + 1) % currentMatches.length;
-                    renderMatches(currentMatches);
-                } else if (e.key === 'ArrowUp') {
-                    e.preventDefault();
-                    activeIndex = (activeIndex - 1 + currentMatches.length) % currentMatches.length;
-                    renderMatches(currentMatches);
-                } else if (e.key === 'Enter') {
-                    if (activeIndex >= 0 && activeIndex < currentMatches.length) {
-                        e.preventDefault();
-                        selectMatch(currentMatches[activeIndex]);
-                    }
-                } else if (e.key === 'Escape') {
-                    dropdown.classList.add('hidden');
-                }
-            });
-
-            document.addEventListener('click', (e) => {
-                if (!input.contains(e.target) && !dropdown.contains(e.target)) {
-                    dropdown.classList.add('hidden');
-                }
-            });
-        }
-
-        const RateLimits = {
-            pollInterval: null,
-            startPolling() {
-                this.poll();
-                this.pollInterval = setInterval(() => this.poll(), 5000);
-            },
-            async poll() {
-                try {
-                    const limits = await API.fetchJson('api/rate_limits');
-                    this.render(limits);
-                } catch (e) {
-                    console.error('Failed to fetch rate limits', e);
-                }
-            },
-            render(limits) {
-                const container = document.getElementById('rateLimitBannerContainer');
-                const list = document.getElementById('rateLimitList');
-                if (!limits || limits.length === 0) {
-                    container.classList.add('hidden');
-                    list.innerHTML = '';
-                    return;
-                }
-                
-                list.innerHTML = limits.map(l => {
-                    const minutes = Math.floor(l.cooldown_remaining_secs / 60);
-                    const seconds = l.cooldown_remaining_secs % 60;
-                    const timeStr = minutes > 0 ? `${minutes}m ${seconds}s` : `${seconds}s`;
-                    return `<li><strong>${Utils.escapeHtml(l.service)}</strong> (${Utils.escapeHtml(l.endpoint)}): Cooling down for ${timeStr}</li>`;
-                }).join('');
-                container.classList.remove('hidden');
-            }
-        };
-
-        // Entry Point
-        window.onload = () => {
-            document.getElementById('logConsole')?.addEventListener('scroll', () => UI.handleLogScroll());
-            document.querySelectorAll('a[href="published.html"]').forEach(anchor => {
-                anchor.href = Routes.build('published.html');
-            });
-            RateLimits.startPolling();
-            API.loadRecentScans();
-            API.openScansStream();
-            API.loadTlds().catch(() => { });
-            API.listDictionaries().then(dicts => {
-                State.dictionaries = dicts;
-                UI.populateDictionarySelect();
-            }).catch(() => { });
-
-            setupSuffixAutocomplete('suffix', 'suffix-dropdown');
-            setupSuffixAutocomplete('dict_suffix', 'dict_suffix-dropdown');
-
-            document.addEventListener('keydown', (e) => {
-                if (e.key === 'Escape') {
-                    UI.closeMcpModal();
-                }
-            });
-        };
-    </script>
-    <!-- MCP AI Integration Modal -->
-    <div id="mcpModal" class="hidden fixed inset-0 z-50 overflow-y-auto bg-gray-900/60 backdrop-blur-sm flex items-center justify-center p-4" onclick="if(event.target === this) UI.closeMcpModal();">
-        <div class="bg-white rounded-2xl max-w-2xl w-full shadow-2xl border border-gray-100 overflow-hidden transform transition-all">
-            <!-- Modal Header -->
-            <div class="px-6 py-5 bg-gradient-to-r from-purple-900 via-indigo-900 to-blue-900 text-white flex items-center justify-between">
-                <div class="flex items-center space-x-3">
-                    <div class="p-2 bg-white/10 rounded-xl backdrop-blur-md">
-                        <svg class="w-6 h-6 text-purple-300" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z" />
-                        </svg>
-                    </div>
-                    <div>
-                        <div class="flex items-center gap-2">
-                            <h3 class="text-lg font-black tracking-tight">AI & Model Context Protocol (MCP)</h3>
-                            <span class="px-2 py-0.5 rounded-full text-[10px] font-black uppercase bg-green-500/20 text-green-300 border border-green-400/30">Ready</span>
-                        </div>
-                        <p class="text-xs text-purple-200/80 font-medium mt-0.5">Direct AI agent integration for Claude Desktop, Cursor, Antigravity, and Cline</p>
-                    </div>
-                </div>
-                <button type="button" onclick="UI.closeMcpModal()" class="text-white/70 hover:text-white p-1 rounded-lg hover:bg-white/10 transition-colors">
-                    <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
-                    </svg>
-                </button>
+    <canvas class="cursor-trail" aria-hidden="true"></canvas>
+    <canvas class="pixel-wipe" aria-hidden="true" hidden></canvas>
+    <dialog id="mcpModal" aria-labelledby="mcp-heading" onclick="if (event.target === this) UI.closeMcpModal()">
+        <div class="modal-content">
+            <div class="panel-header">
+                <h2 id="mcp-heading">Model Context Protocol</h2>
+                <button type="button" class="button small" onclick="UI.closeMcpModal()">Close ×</button>
             </div>
-
-            <!-- Modal Content -->
-            <div class="p-6 space-y-6">
-                <!-- Endpoint Info Bar -->
-                <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
-                    <div class="p-3.5 bg-gray-50 rounded-xl border border-gray-100">
-                        <span class="text-[10px] font-black text-gray-400 uppercase tracking-widest block">Streamable HTTP Endpoint</span>
-                        <div class="flex items-center justify-between mt-1">
-                            <code id="mcpHttpUrl" class="text-xs font-mono font-bold text-purple-700">http://localhost:3000/mcp</code>
-                            <button type="button" onclick="UI.copyText(document.getElementById('mcpHttpUrl').innerText, this, 'URL Copied!')" class="text-[10px] font-bold text-gray-500 hover:text-purple-600 ml-2">Copy</button>
-                        </div>
-                    </div>
-                    <div class="p-3.5 bg-gray-50 rounded-xl border border-gray-100">
-                        <span class="text-[10px] font-black text-gray-400 uppercase tracking-widest block">Discovery Manifest</span>
-                        <div class="flex items-center justify-between mt-1">
-                            <a id="mcpDiscoveryLink" href="/api/mcp/info" target="_blank" class="text-xs font-mono font-bold text-blue-600 hover:underline">/api/mcp/info</a>
-                            <span class="text-[10px] font-bold text-green-600 bg-green-50 px-2 py-0.5 rounded border border-green-200">Active</span>
-                        </div>
-                    </div>
+            <div class="panel-body stack">
+                <p>Connect an MCP client to submit scans, track progress, and retrieve results.</p>
+                <div class="stack mcp-endpoints">
+                    <div><span class="micro">HTTP endpoint</span><code id="mcpHttpUrl"></code><button type="button" class="button small" onclick="UI.copyText(document.getElementById('mcpHttpUrl').textContent, this, 'Copied')">Copy</button></div>
+                    <div><span class="micro">Discovery manifest</span><a id="mcpDiscoveryLink" href="/api/mcp/info" class="underlined" target="_blank" rel="noopener noreferrer">/api/mcp/info ↗</a></div>
                 </div>
-
-                <!-- Tabs for Config -->
-                <div>
-                    <div class="flex items-center justify-between border-b border-gray-100 pb-2">
-                        <div class="flex space-x-2">
-                            <button id="tabMcpHttp" onclick="UI.switchMcpTab('http')" class="px-3 py-1.5 text-xs font-bold rounded-lg bg-purple-50 text-purple-700 transition-all">HTTP Mode (Recommended)</button>
-                            <button id="tabMcpStdio" onclick="UI.switchMcpTab('stdio')" class="px-3 py-1.5 text-xs font-bold rounded-lg text-gray-400 hover:text-gray-700 transition-all">Local Stdio Mode</button>
-                        </div>
-                        <button type="button" onclick="UI.copyCurrentMcpConfig()" class="text-xs font-bold text-purple-600 hover:text-purple-700 flex items-center gap-1">
-                            <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z" />
-                            </svg>
-                            <span id="btnCopyConfigText">Copy Config JSON</span>
-                        </button>
+                <div class="action-row mcp-toolbar">
+                    <div class="segmented" role="group" aria-label="MCP transport">
+                        <button id="tabMcpHttp" type="button" onclick="UI.switchMcpTab('http')" aria-pressed="true">HTTP</button>
+                        <button id="tabMcpStdio" type="button" onclick="UI.switchMcpTab('stdio')" aria-pressed="false">Local stdio</button>
                     </div>
-
-                    <div class="mt-3">
-                        <pre id="mcpConfigPre" class="p-4 bg-gray-900 text-purple-300 font-mono text-xs rounded-xl overflow-x-auto shadow-inner"></pre>
-                    </div>
+                    <button type="button" class="button small" id="btnCopyConfigText" onclick="UI.copyCurrentMcpConfig()">Copy config JSON</button>
                 </div>
-
-                <!-- Available MCP Tools Summary -->
-                <div>
-                    <h4 class="text-xs font-black uppercase tracking-wider text-gray-400 mb-2">Supported MCP Capabilities (11 Tools)</h4>
-                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
-                        <div class="p-2.5 bg-gray-50 rounded-lg border border-gray-100 flex items-start space-x-2">
-                            <span class="text-purple-600 font-bold font-mono">create_scan</span>
-                            <span class="text-gray-500 text-[11px]">Queue background long-running scans with patterns/dictionaries.</span>
-                        </div>
-                        <div class="p-2.5 bg-gray-50 rounded-lg border border-gray-100 flex items-start space-x-2">
-                            <span class="text-purple-600 font-bold font-mono">get_scan_status</span>
-                            <span class="text-gray-500 text-[11px]">Real-time progress, counters, and lifecycle tracking.</span>
-                        </div>
-                        <div class="p-2.5 bg-gray-50 rounded-lg border border-gray-100 flex items-start space-x-2">
-                            <span class="text-purple-600 font-bold font-mono">get_scan_results</span>
-                            <span class="text-gray-500 text-[11px]">Retrieve found available domains with pagination.</span>
-                        </div>
-                        <div class="p-2.5 bg-gray-50 rounded-lg border border-gray-100 flex items-start space-x-2">
-                            <span class="text-purple-600 font-bold font-mono">check_domain</span>
-                            <span class="text-gray-500 text-[11px]">Instant single domain check via DNS/RDAP/WHOIS.</span>
-                        </div>
-                        <div class="p-2.5 bg-gray-50 rounded-lg border border-gray-100 flex items-start space-x-2">
-                            <span class="text-purple-600 font-bold font-mono">batch_check</span>
-                            <span class="text-gray-500 text-[11px]">Concurrent check of up to 20 candidate domains.</span>
-                        </div>
-                        <div class="p-2.5 bg-gray-50 rounded-lg border border-gray-100 flex items-start space-x-2">
-                            <span class="text-purple-600 font-bold font-mono">list_dictionaries</span>
-                            <span class="text-gray-500 text-[11px]">Explore wordlists for Cartesian combinations.</span>
-                        </div>
-                    </div>
-                </div>
-            </div>
-
-            <!-- Modal Footer -->
-            <div class="px-6 py-4 bg-gray-50 border-t border-gray-100 flex items-center justify-between text-xs text-gray-500">
-                <span>Paste into <code class="font-mono text-gray-700 bg-gray-200/70 px-1.5 py-0.5 rounded">claude_desktop_config.json</code> or your Agent settings.</span>
-                <button type="button" onclick="UI.closeMcpModal()" class="px-4 py-2 bg-gray-900 text-white font-bold rounded-xl hover:bg-gray-800 transition-colors">Got it</button>
+                <pre id="mcpConfigPre"></pre>
             </div>
         </div>
-    </div>
-
+    </dialog>
 </body>
-
 </html>
