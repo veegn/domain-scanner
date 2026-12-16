@@ -1,235 +1,136 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-motion="off">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Dictionary Manager — Domain Scanner</title>
-    <meta name="description" content="Manage reusable domain dictionaries for dictionary-based scanning.">
-    <script src="https://cdn.tailwindcss.com"></script>
-    <style>
-        .glass {
-            background: rgba(255, 255, 255, 0.9);
-            backdrop-filter: blur(10px);
-        }
-        .page-bg {
-            background:
-                radial-gradient(circle at top left, rgba(59, 130, 246, 0.14), transparent 28rem),
-                radial-gradient(circle at top right, rgba(16, 185, 129, 0.12), transparent 24rem),
-                linear-gradient(180deg, #f8fbff 0%, #f4f7fb 100%);
-        }
-        .custom-scrollbar::-webkit-scrollbar { width: 6px; }
-        .custom-scrollbar::-webkit-scrollbar-track { background: transparent; }
-        .custom-scrollbar::-webkit-scrollbar-thumb { background: #e2e8f0; border-radius: 3px; }
-    </style>
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="description" content="Manage reusable wordlists for dictionary-based scanning.">
+    <meta name="theme-color" content="#F3ACF0">
+    <link rel="icon" href="scanner-mark.svg">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400;500;600;700;800;900&amp;family=Noto+Sans+SC:wght@400;500;600;700;800;900&amp;display=swap">
+    <link rel="stylesheet" href="site.css">
+    <link rel="stylesheet" href="management.css">
+    <script src="pixel-display.js" defer></script>
+    <script src="dictionaries.js" defer></script>
+    <title>Dictionaries — Domain Scanner</title>
 </head>
-<body class="page-bg min-h-screen text-gray-900">
-    <div class="max-w-4xl mx-auto px-4 py-8 md:px-8 md:py-10">
-        <header class="flex flex-col gap-4 md:flex-row md:items-end md:justify-between mb-8">
-            <div>
-                <p class="text-[11px] font-black uppercase tracking-[0.35em] text-blue-500">Dictionary Manager</p>
-                <h1 class="text-4xl md:text-5xl font-black tracking-tight mt-2">Reusable Dictionaries</h1>
-                <p class="text-sm md:text-base text-gray-500 mt-3 max-w-2xl">
-                    Upload, rename, and delete wordlist dictionaries. Saved dictionaries can be selected during scan creation instead of uploading a file every time.
-                </p>
-            </div>
-            <div class="flex gap-3">
-                <a id="dashboardLink" href="index.html" class="px-4 py-2.5 rounded-xl border border-gray-200 bg-white text-sm font-bold text-gray-600 hover:text-blue-600 hover:border-blue-200 transition-colors">Dashboard</a>
-                <a href="settings.html" class="px-4 py-2.5 rounded-xl border border-gray-200 bg-white text-sm font-bold text-gray-600 hover:text-blue-600 hover:border-blue-200 transition-colors">Settings</a>
-                <button id="refreshBtn" class="px-4 py-2.5 rounded-xl bg-blue-600 text-white text-sm font-black tracking-wide hover:bg-blue-700 transition-colors">Refresh</button>
-            </div>
-        </header>
+<body class="subpage">
+    <a class="skip-link button" href="#upload">Skip to content</a>
+    <header class="site-header" data-surface="sodium">
+        <div class="wrap swiss header-grid">
+            <a class="brand" href="index.html" aria-label="Domain Scanner home">
+                <span class="brand-mark"><svg data-bitmap="D" aria-hidden="true" viewBox="0 0 7 9" shape-rendering="crispEdges"><path fill="currentColor" d="M0 0h5v9H0zm5 1h1v7H5zm1 2h1v3H6zM2 2v5h2V2z" fill-rule="evenodd"/></svg></span>
+                <span>DOMAIN<br>SCANNER</span>
+            </a>
+            <nav class="site-nav" aria-label="Primary">
+                <a class="underlined" href="index.html" aria-label="(Scanner)"><span class="nav-full">(Scanner)</span><span class="nav-short" aria-hidden="true">(Scan)</span></a>
+                <a class="underlined" href="published.html" aria-label="(Releases)"><span class="nav-full">(Releases)</span><span class="nav-short" aria-hidden="true">(Public)</span></a>
+                <a class="underlined" href="dictionaries.html" aria-label="(Dictionary)" aria-current="page"><span class="nav-full">(Dictionary)</span><span class="nav-short" aria-hidden="true">(Words)</span></a>
+                <a class="underlined" href="settings.html" aria-label="(Settings)"><span class="nav-full">(Settings)</span><span class="nav-short" aria-hidden="true">(Setup)</span></a>
+            </nav>
+            <a class="button primary header-cta" href="#upload"><span>Upload</span><span class="cta-arrow" aria-hidden="true">↘</span></a>
+        </div>
+    </header>
 
-        <section class="glass rounded-3xl border border-white/70 shadow-xl shadow-slate-200/60 p-6 md:p-7 mb-8">
-            <h2 class="text-xl font-black mb-4">Upload New Dictionary</h2>
-            <div class="flex flex-col sm:flex-row gap-3 items-end">
-                <div class="flex-1 w-full space-y-1">
-                    <label class="text-[11px] font-black text-gray-500 uppercase">Dictionary Name</label>
-                    <input id="new_dict_name" type="text" placeholder="e.g. Top English Nouns" class="w-full border border-gray-200 p-3 rounded-2xl bg-white focus:ring-4 focus:ring-blue-50 outline-none transition-all text-sm font-bold">
+    <main>
+        <section id="top" class="subpage-hero" data-surface="sodium" aria-labelledby="page-heading">
+            <div class="wrap">
+                <div class="page-rail swiss micro">
+                    <span class="section-index">(Wordlist library)</span>
+                    <span class="crosshair" aria-hidden="true"></span>
+                    <button type="button" class="bare underlined motion-toggle" data-motion-toggle aria-pressed="false">(Motion: off)</button>
                 </div>
-                <div class="flex-1 w-full space-y-1">
-                    <label class="text-[11px] font-black text-gray-500 uppercase">File (.txt)</label>
-                    <input id="new_dict_file" type="file" accept=".txt" class="w-full border border-dashed border-gray-300 p-2.5 rounded-2xl text-xs text-gray-400 cursor-pointer hover:border-blue-400 transition-colors">
-                </div>
-                <button id="uploadBtn" class="bg-blue-600 text-white px-6 py-3 rounded-2xl hover:bg-blue-700 font-black text-sm uppercase tracking-widest transition-all whitespace-nowrap flex-shrink-0">Upload</button>
-            </div>
-            <p class="text-[11px] text-gray-400 mt-3">One word per line. Max 2,000,000 words. File is saved as-is on the server.</p>
-        </section>
-
-        <section class="glass rounded-3xl border border-white/70 shadow-xl shadow-slate-200/60 overflow-hidden">
-            <div class="p-6 md:p-7 border-b border-gray-100 flex items-center justify-between">
-                <h2 class="text-xl font-black">Saved Dictionaries</h2>
-                <span id="dictCount" class="text-sm text-gray-400 font-bold"></span>
-            </div>
-            <div id="dictList" class="divide-y divide-gray-50">
-                <div class="p-12 text-center text-gray-300 italic text-sm">Loading dictionaries...</div>
-            </div>
-        </section>
-    </div>
-
-    <script>
-        const Routes = {
-            appRootPath() {
-                const path = window.location.pathname;
-                if (path.endsWith('/')) return path;
-                const slashIndex = path.lastIndexOf('/');
-                return slashIndex >= 0 ? path.slice(0, slashIndex + 1) : '/';
-            },
-
-            build(path) {
-                const root = new URL(this.appRootPath(), window.location.origin);
-                return new URL(path.replace(/^\//, ''), root).toString();
-            },
-
-            api(path) {
-                return this.build(path);
-            }
-        };
-
-        const escapeHtml = (value) => String(value ?? '').replace(/[&<>"']/g, (char) => ({
-            '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
-        })[char]);
-
-        async function fetchJson(url, opts) {
-            const response = await fetch(Routes.api(url), opts);
-            if (!response.ok) {
-                let msg;
-                try { msg = (await response.json()).error; } catch (_) { msg = `HTTP ${response.status}`; }
-                throw new Error(msg || 'Request failed');
-            }
-            if (response.status === 204) return null;
-            return response.json();
-        }
-
-        function formatDate(value) {
-            const date = new Date(value);
-            return Number.isNaN(date.getTime()) ? value : date.toLocaleString();
-        }
-
-        let dictionaries = [];
-
-        async function loadDictionaries() {
-            try {
-                dictionaries = await fetchJson('api/dictionaries');
-                renderList();
-            } catch (e) {
-                document.getElementById('dictList').innerHTML =
-                    `<div class="p-12 text-center text-red-400 text-sm">Failed to load: ${escapeHtml(e.message)}</div>`;
-            }
-        }
-
-        async function uploadDictionary() {
-            const nameInput = document.getElementById('new_dict_name');
-            const fileInput = document.getElementById('new_dict_file');
-            const name = nameInput.value.trim();
-            if (!name) { alert('Please enter a dictionary name.'); return; }
-            if (!fileInput.files.length) { alert('Please select a file.'); return; }
-
-            const uploadBtn = document.getElementById('uploadBtn');
-            uploadBtn.disabled = true;
-            uploadBtn.textContent = 'Uploading...';
-
-            try {
-                const fileContent = await fileInput.files[0].text();
-                await fetchJson(`api/dictionary?name=${encodeURIComponent(name)}`, {
-                    method: 'POST',
-                    body: fileContent
-                });
-                nameInput.value = '';
-                fileInput.value = '';
-                loadDictionaries();
-            } catch (e) { alert(e.message); }
-            finally {
-                uploadBtn.disabled = false;
-                uploadBtn.textContent = 'Upload';
-            }
-        }
-
-        async function renameDictionary(id) {
-            const dict = dictionaries.find(d => d.id === id);
-            if (!dict) return;
-            const newName = prompt('Rename dictionary:', dict.name);
-            if (!newName || newName.trim() === dict.name) return;
-            try {
-                await fetchJson(`api/dictionary/${id}`, {
-                    method: 'PUT',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ name: newName.trim() })
-                });
-                loadDictionaries();
-            } catch (e) { alert(e.message); }
-        }
-
-        async function deleteDictionary(id) {
-            const dict = dictionaries.find(d => d.id === id);
-            if (!dict) return;
-            if (!confirm(`Delete dictionary "${dict.name}" (${dict.word_count.toLocaleString()} words)?`)) return;
-            try {
-                await fetchJson(`api/dictionary/${id}`, { method: 'DELETE' });
-                loadDictionaries();
-            } catch (e) { alert(e.message); }
-        }
-
-        async function togglePreview(id) {
-            const el = document.getElementById(`preview_${id}`);
-            if (!el) return;
-            const visible = !el.classList.contains('hidden');
-            el.classList.toggle('hidden');
-            if (visible) return;
-            el.innerHTML = '<div class="text-center text-gray-400 text-xs italic">Loading preview...</div>';
-            try {
-                const words = await fetchJson(`api/dictionary/${id}/words?offset=0&limit=100`);
-                if (!words || words.length === 0) {
-                    el.innerHTML = '<div class="text-center text-gray-400 text-xs">No words</div>';
-                    return;
-                }
-                el.innerHTML = words.map(w =>
-                    `<span class="inline-block bg-white px-2 py-0.5 rounded text-[11px] font-mono text-gray-700 border border-gray-100 m-0.5">${escapeHtml(w)}</span>`
-                ).join('');
-                if (words.length === 100) {
-                    el.innerHTML += '<div class="text-center text-gray-400 text-[10px] mt-2">Showing first 100 words...</div>';
-                }
-            } catch (e) {
-                el.innerHTML = `<div class="text-center text-gray-400 text-xs">Failed to load preview</div>`;
-            }
-        }
-
-        function renderList() {
-            const container = document.getElementById('dictList');
-            const countEl = document.getElementById('dictCount');
-
-            countEl.textContent = dictionaries.length ? `${dictionaries.length} dictionary entries` : '';
-
-            if (!dictionaries.length) {
-                container.innerHTML = '<div class="p-12 text-center text-gray-300 italic text-sm uppercase tracking-widest">No dictionaries saved</div>';
-                return;
-            }
-
-            container.innerHTML = dictionaries.map(dict => `
-                <div class="p-4 md:p-5 flex justify-between items-start gap-3">
-                    <div class="min-w-0 flex-1">
-                        <div class="flex items-center gap-2">
-                            <span class="text-sm font-black text-gray-700 truncate">${escapeHtml(dict.name)}</span>
-                            <button onclick="renameDictionary('${dict.id}')" class="text-gray-300 hover:text-blue-500 transition-colors shrink-0" title="Rename">
-                                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"/></svg>
-                            </button>
+                <div class="page-masthead swiss">
+                    <div class="page-lead">
+                        <h1 id="page-heading" class="headline page-title" data-reveal>Dictionaries.</h1>
+                        <p>Upload wordlists for dictionary scans. Preview, rename, or remove saved lists from the library.</p>
+                    </div>
+                    <div class="page-aside">
+                        <svg class="page-art" data-page-art="dictionary" viewBox="0 0 36 20" preserveAspectRatio="xMidYMid slice" shape-rendering="crispEdges" aria-hidden="true"></svg>
+                        <div class="page-fact">
+                            <span class="micro">Saved dictionaries</span>
+                            <div class="display-number page-fact-count" data-display-number><span id="dictionaryTotal">—</span><svg aria-hidden="true" shape-rendering="crispEdges"></svg></div>
                         </div>
-                        <p class="text-xs text-gray-400 mt-1">${dict.word_count.toLocaleString()} words</p>
-                        <p class="text-[10px] text-gray-300 mt-0.5">Created: ${formatDate(dict.created_at)}</p>
-                    </div>
-                    <div class="flex items-center gap-2 shrink-0">
-                        <button onclick="togglePreview('${dict.id}')" class="px-3 py-1.5 rounded-xl border border-gray-200 bg-white text-[11px] font-bold text-gray-500 hover:text-blue-600 hover:border-blue-200 transition-colors">Preview</button>
-                        <button onclick="deleteDictionary('${dict.id}')" class="p-1.5 hover:bg-red-50 text-gray-300 hover:text-red-500 rounded-lg transition-colors" title="Delete">
-                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg>
-                        </button>
                     </div>
                 </div>
-                <div id="preview_${dict.id}" class="hidden bg-gray-50 rounded-xl p-3 mx-4 mb-3 max-h-48 overflow-y-auto custom-scrollbar"></div>
-            `).join('');
-        }
+            </div>
+        </section>
 
-        document.getElementById('uploadBtn').addEventListener('click', uploadDictionary);
-        document.getElementById('refreshBtn').addEventListener('click', loadDictionaries);
-        window.onload = loadDictionaries;
-    </script>
+        <section id="upload" class="section" data-surface="paper" aria-labelledby="upload-heading">
+            <div class="wrap">
+                <div class="resource-heading swiss">
+                    <span class="section-index micro">(01 / Upload)</span>
+                    <h2 id="upload-heading" class="headline" data-reveal>Import a wordlist.</h2>
+                    <p>Use a .txt file with one word per line, up to 2,000,000 words.</p>
+                </div>
+                <div class="swiss">
+                    <form id="uploadForm" class="section-body upload-form">
+                        <div class="field">
+                            <label for="new_dict_name">Dictionary name</label>
+                            <input id="new_dict_name" type="text" placeholder="e.g. English nouns" required>
+                        </div>
+                        <div class="field">
+                            <label for="new_dict_file">Wordlist file</label>
+                            <input id="new_dict_file" type="file" accept=".txt,text/plain" required>
+                        </div>
+                        <button id="uploadBtn" class="button primary" type="submit">Upload ↗</button>
+                        <output id="uploadStatus" class="form-status" role="status" hidden></output>
+                    </form>
+                </div>
+            </div>
+        </section>
+
+        <section id="wordlists" class="section" data-surface="ink" aria-labelledby="wordlists-heading">
+            <div class="wrap">
+                <div class="resource-heading swiss">
+                    <span class="section-index micro">(02 / Library)</span>
+                    <h2 id="wordlists-heading" class="headline" data-reveal>Saved wordlists.</h2>
+                    <p>Open a preview to inspect the first 100 words in a dictionary.</p>
+                </div>
+                <div class="swiss">
+                    <div class="section-body">
+                        <div class="dictionary-head tool-strip">
+                            <p id="dictCount" class="view-summary" role="status">Loading dictionaries…</p>
+                            <button id="refreshBtn" class="button" type="button">Refresh ↻</button>
+                        </div>
+                        <div id="dictList" class="wordlist">
+                            <p class="view-message">Loading dictionaries…</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <footer class="site-footer" data-surface="paper">
+        <div class="wrap swiss">
+            <a class="footer-brand" href="index.html">Domain Scanner</a>
+            <div class="footer-links micro">
+                <a class="underlined" href="#top">Back to top ↑</a>
+                <button type="button" class="bare underlined motion-toggle" data-motion-toggle aria-pressed="false">(Motion: off)</button>
+            </div>
+        </div>
+    </footer>
+
+    <canvas class="cursor-trail" aria-hidden="true"></canvas>
+    <canvas class="pixel-wipe" aria-hidden="true" hidden></canvas>
+    <dialog id="dictionaryDialog" aria-labelledby="dictionaryActionTitle">
+        <form id="dictionaryActionForm">
+            <div class="panel-header">
+                <h2 id="dictionaryActionTitle">Edit dictionary</h2>
+                <button class="button small" id="cancelDictionaryAction" type="button">Cancel ×</button>
+            </div>
+            <div class="panel-body stack">
+                <p id="dictionaryActionDetails" hidden></p>
+                <div class="field" id="dictionaryRenameField">
+                    <label for="dictionaryName">Dictionary name</label>
+                    <input id="dictionaryName" type="text">
+                </div>
+                <p class="form-status" id="dictionaryActionError" role="alert" data-error hidden></p>
+                <div class="action-row"><button class="button primary" id="confirmDictionaryAction" type="submit">Save</button></div>
+            </div>
+        </form>
+    </dialog>
 </body>
 </html>

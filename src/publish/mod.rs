@@ -1,18 +1,26 @@
 mod templates;
 
 use anyhow::{Context, Result, anyhow, bail};
+use axum::{
+    Router,
+    extract::Path as RoutePath,
+    http::{StatusCode, header},
+    response::{Html, IntoResponse, Response},
+    routing::get,
+};
 use chrono::Utc;
 use serde::{Deserialize, Serialize};
 use sqlx::{FromRow, QueryBuilder, Sqlite, SqlitePool};
 use std::path::{Path, PathBuf};
 use tokio::fs;
+use tower_http::services::ServeDir;
 use uuid::Uuid;
 
 use crate::web::models::{PublishScanRequest, PublishedScanSummary};
 
 const PUBLISHED_ROOT: &str = "data/published";
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Deserialize, Serialize)]
 pub struct PublishedPageMeta {
     pub id: String,
     pub slug: String,
@@ -25,6 +33,7 @@ pub struct PublishedPageMeta {
     pub result_count: i64,
     pub published_at: String,
     pub scan_finished_at: String,
+    #[serde(default)]
     pub updated_at: String,
 }
 
@@ -391,6 +400,38 @@ pub fn slugify(input: &str) -> String {
 
 pub fn publication_dir(slug: &str) -> PathBuf {
     Path::new(PUBLISHED_ROOT).join(slug)
+}
+
+/// Serve saved report data alongside HTML rendered with the current template.
+pub fn public_reports() -> Router {
+    Router::new()
+        .route("/:slug/", get(show_public_report))
+        .route("/:slug/index.html", get(show_public_report))
+        .fallback_service(ServeDir::new(PUBLISHED_ROOT))
+}
+
+async fn show_public_report(RoutePath(slug): RoutePath<String>) -> Response {
+    if !slug
+        .bytes()
+        .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_'))
+    {
+        return StatusCode::NOT_FOUND.into_response();
+    }
+
+    let dir = publication_dir(&slug);
+    let index = dir.join("index.html");
+    if let Ok(bytes) = fs::read(dir.join("meta.json")).await
+        && let Ok(meta) = serde_json::from_slice::<PublishedPageMeta>(&bytes)
+        && meta.slug == slug
+        && fs::metadata(&index).await.is_ok_and(|file| file.is_file())
+    {
+        return Html(templates::render_index_html(&meta)).into_response();
+    }
+
+    match fs::read(index).await {
+        Ok(bytes) => ([(header::CONTENT_TYPE, "text/html; charset=utf-8")], bytes).into_response(),
+        Err(_) => StatusCode::NOT_FOUND.into_response(),
+    }
 }
 
 /// Reconcile publication workflows interrupted between their filesystem and

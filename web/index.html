@@ -9,12 +9,14 @@
     <meta name="mcp-discovery-endpoint" content="/api/mcp/info">
     <link rel="alternate" type="application/json+mcp" href="/mcp" title="Domain Scanner MCP Server">
     <link rel="mcp-server" href="/mcp">
-    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 9 9' shape-rendering='crispEdges'%3E%3Cpath fill='%23F3ACF0' d='M0 0h9v9H0z'/%3E%3Cpath fill='%230A0A0A' d='M1 1h5v1h1v1h1v3H7v1H6v1H1zm2 2v3h3V3z' fill-rule='evenodd'/%3E%3C/svg%3E">
+    <link rel="icon" href="scanner-mark.svg">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400;500;600;700;800;900&amp;family=Noto+Sans+SC:wght@400;500;600;700;800;900&amp;display=swap">
+    <link rel="stylesheet" href="site.css">
     <link rel="stylesheet" href="scanner.css">
     <script src="pixel-display.js" defer></script>
+    <script src="site-select.js" defer></script>
     <script src="scanner.js" defer></script>
     <title>Domain Scanner — Scan the namespace</title>
 </head>
@@ -107,7 +109,7 @@
                                             <label for="suffix">Suffix</label>
                                             <div class="autocomplete">
                                                 <input id="suffix" type="text" value=".xyz" placeholder=".com" autocomplete="off" role="combobox" aria-expanded="false" aria-autocomplete="list" aria-controls="suffix-dropdown">
-                                                <div id="suffix-dropdown" class="suggestions hidden" role="listbox"></div>
+                                                <div id="suffix-dropdown" class="select-menu suggestions hidden" role="listbox" aria-label="Suffix suggestions"></div>
                                             </div>
                                         </div>
                                     </div>
@@ -140,7 +142,7 @@
                                         <label for="dict_suffix">Suffix</label>
                                         <div class="autocomplete">
                                             <input id="dict_suffix" type="text" placeholder=".com" autocomplete="off" aria-describedby="dict-suffix-help" role="combobox" aria-expanded="false" aria-autocomplete="list" aria-controls="dict_suffix-dropdown">
-                                            <div id="dict_suffix-dropdown" class="suggestions hidden" role="listbox"></div>
+                                            <div id="dict_suffix-dropdown" class="select-menu suggestions hidden" role="listbox" aria-label="Dictionary suffix suggestions"></div>
                                         </div>
                                         <p id="dict-suffix-help" class="field-help">Leave empty when entries already include a suffix.</p>
                                     </div>

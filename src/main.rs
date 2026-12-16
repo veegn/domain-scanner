@@ -223,10 +223,8 @@ async fn main() {
         }
         None => {
             // Build router with web APIs, static files, and MCP endpoints
-            let app = web::router(state).nest_service(
-                "/published",
-                tower_http::services::ServeDir::new("data/published"),
-            );
+            let app =
+                web::router(state).nest("/published", domain_scanner::publish::public_reports());
             let app = mcp::mount_mcp_routes(app, mcp_server, args.port)
                 .fallback_service(tower_http::services::ServeDir::new("web"));
 

@@ -1410,7 +1410,7 @@ function setupSuffixAutocomplete(inputId, dropdownId) {
         }
 
         dropdown.innerHTML = matches.map((match, idx) =>
-            `<button type="button" id="${dropdownId}-${idx}" role="option" tabindex="-1" aria-selected="${idx === activeIndex}" data-index="${idx}">${Utils.escapeHtml(match)}</button>`
+            `<button type="button" class="select-option" id="${dropdownId}-${idx}" role="option" tabindex="-1" aria-selected="${idx === activeIndex}" data-index="${idx}">${Utils.escapeHtml(match)}</button>`
         ).join('');
         dropdown.classList.remove('hidden');
         input.setAttribute('aria-expanded', 'true');

@@ -68,6 +68,66 @@
 
     document.querySelectorAll('[data-bitmap]').forEach(svg => drawBitmap(svg, svg.dataset.bitmap));
 
+    document.querySelectorAll('[data-display-number]').forEach(display => {
+        const label = display.querySelector('span');
+        const svg = display.querySelector('svg');
+        const sync = () => {
+            const digits = label.textContent.replace(/[^0-9]/g, '');
+            display.classList.toggle('bitmap-ready', Boolean(digits));
+            if (digits) drawBitmap(svg, digits.padStart(2, '0'));
+        };
+        new MutationObserver(sync).observe(label, { childList: true, characterData: true, subtree: true });
+        sync();
+    });
+
+    const pageArt = {
+        releases: {
+            palette: ['blue', 'sodium', 'ink'],
+            pixels(x, y) {
+                const shelf = y - 4;
+                if (x < 7 || x > 28 || shelf < 0 || shelf >= 12) return (x + y) % 6 === 0 && (x - y) % 4 === 0 ? 1 : 0;
+                if (shelf % 4 === 3 || x === 7 || x === 28) return 2;
+                return x < 13 && shelf % 4 === 1 ? 2 : 1;
+            }
+        },
+        dictionary: {
+            palette: ['lavender', 'mint', 'ink'],
+            pixels(x, y) {
+                const spine = Math.abs(x - 17.5);
+                const offset = Math.floor(spine / 4);
+                if (spine < 12 && y >= 4 - offset && y <= 14 - offset) {
+                    if (spine < 1 || y === 14 - offset || (y + offset) % 3 === 0 && spine > 2 && spine < 9) return 2;
+                    return 1;
+                }
+                return (x % 5 === 3 && y % 4 === 1) ? 2 : 0;
+            }
+        },
+        settings: {
+            palette: ['mint', 'ink', 'sodium'],
+            pixels(x, y) {
+                if (x < 5 || x > 30) return y % 5 === 2 && x % 3 === 0 ? 1 : 0;
+                const row = Math.floor((y - 3) / 5);
+                if (row < 0 || row > 2) return 0;
+                const center = [12, 24, 17][row];
+                const dy = (y - 3) % 5;
+                if (Math.abs(x - center) <= 2 && dy < 3) return Math.abs(x - center) === 2 || dy !== 1 ? 1 : 2;
+                return dy === 1 ? 1 : 0;
+            }
+        }
+    };
+
+    document.querySelectorAll('[data-page-art]').forEach(svg => {
+        const art = pageArt[svg.dataset.pageArt];
+        if (!art) return;
+        svg.replaceChildren(
+            svgElement('rect', { width: 36, height: 20, fill: colors[art.palette[0]] }),
+            ...art.palette.slice(1).map((token, i) => svgElement('path', {
+                fill: colors[token],
+                d: rowPath(36, 20, (x, y) => art.pixels(x, y) === i + 1)
+            }))
+        );
+    });
+
     const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
     const motionButtons = [...document.querySelectorAll('[data-motion-toggle]')];
     const motionListeners = [];
@@ -107,8 +167,8 @@
     }
 
     const header = document.querySelector('.site-header');
-    const surfaces = [...document.querySelectorAll('main > [data-surface], .site-footer[data-surface]')];
-    const navLinks = [...document.querySelectorAll('.site-nav a')];
+    const surfaces = [...document.querySelectorAll('main > [data-surface], main > form > [data-surface], .site-footer[data-surface]')];
+    const navLinks = [...document.querySelectorAll('.site-nav a[href^="#"]')];
     let scrollFrame = 0;
     let clearTrail = () => {};
 
@@ -117,7 +177,7 @@
         const surface = surfaces.find(section => section.getBoundingClientRect().bottom > probe) ?? surfaces.at(-1);
         if (header.dataset.surface !== surface.dataset.surface) header.dataset.surface = surface.dataset.surface;
         if (surface.dataset.surface === 'ink') clearTrail();
-        const activeHash = surface.id ? '#' + surface.id : navLinks.at(-1).hash;
+        const activeHash = surface.id ? '#' + surface.id : navLinks.at(-1)?.hash;
         for (const link of navLinks) {
             if (link.hash === activeHash) link.setAttribute('aria-current', 'location');
             else link.removeAttribute('aria-current');
@@ -148,6 +208,7 @@
 
     function setupHero() {
         const canvas = document.querySelector('#hero-canvas');
+        if (!canvas) return;
         const control = document.querySelector('#hero-advance');
         const position = document.querySelector('#word-position');
         const buttons = [...document.querySelectorAll('[data-word]')];
@@ -333,6 +394,7 @@
 
     function setupMonitor() {
         const canvas = document.querySelector('#monitor-art');
+        if (!canvas) return;
         const monitor = document.querySelector('#idleMonitor');
         const context = canvas.getContext('2d');
         const palette = [colors.ink, colors.blue, colors.sodium, colors.mint];
@@ -515,8 +577,11 @@
             observer.observe(card);
             motionListeners.push(render);
         }
-        document.addEventListener('scanner:suffixes', event => metrics.get('suffixes').setCount(event.detail));
-        document.addEventListener('scanner:suffixes-unavailable', () => metrics.get('suffixes').unavailable());
+        const suffixes = metrics.get('suffixes');
+        if (suffixes) {
+            document.addEventListener('scanner:suffixes', event => suffixes.setCount(event.detail));
+            document.addEventListener('scanner:suffixes-unavailable', () => suffixes.unavailable());
+        }
     }
 
     function setupPosters() {
@@ -534,7 +599,7 @@
             basket: (x, y) => (Math.floor(x / 6) + Math.floor(y / 6)) % 2 ? x % 6 < 2 : y % 6 < 2,
             tartan: (x, y) => (x % 6 < 3 && y % 4 < 2) || (y % 6 < 3 && x % 4 < 2)
         };
-        [...document.querySelectorAll('[data-pattern]')].forEach((poster, index) => {
+        [...document.querySelectorAll('.poster[data-pattern]')].forEach((poster, index) => {
             const svg = poster.querySelector('svg');
             const phaseLabel = poster.querySelector('[data-phase]');
             const base = svgElement('rect', { width: 120, height: 72 });
@@ -559,6 +624,7 @@
 
     function setupTrail() {
         const canvas = document.querySelector('.cursor-trail');
+        if (!canvas) return;
         const desktop = matchMedia('(min-width: 1024px) and (hover: hover) and (pointer: fine)');
         let context, frame = 0, lastCell = '', trail = [];
 
@@ -613,6 +679,7 @@
 
     function setupWipe() {
         const canvas = document.querySelector('.pixel-wipe');
+        if (!canvas) return;
         const palette = [colors.blue, colors.sodium, colors.mint, colors.ink];
         let pending = null;
 
