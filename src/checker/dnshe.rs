@@ -1077,28 +1077,32 @@ mod tests {
             .await
             .unwrap();
 
-        let (endpoint, state, handle) = spawn_mock().await;
         let write_lock = first_pool.begin_with("BEGIN IMMEDIATE").await.unwrap();
-        let waiting_checker =
-            DnsheChecker::for_test_with_db(endpoint.clone(), interval, second_pool.clone());
-        let waiting_request =
-            tokio::spawn(async move { waiting_checker.check("taken.l.cd").await });
+        let waiting_claim = claim_persisted_rate_slot(&second_pool, interval);
+        tokio::pin!(waiting_claim);
 
-        // Hold the lock longer than the configured interval. A timestamp taken
-        // before lock acquisition would already be expired when this commits.
-        tokio::time::sleep(interval + Duration::from_millis(40)).await;
+        // Poll the claim while the write lock is held, then give a timestamp
+        // sampled before lock acquisition time to go stale.
+        tokio::select! {
+            biased;
+            result = &mut waiting_claim => panic!("claim finished while the write lock was held: {result:?}"),
+            () = async { tokio::time::sleep(interval).await } => {}
+        }
+        let release_started_ms = unix_epoch_millis();
         write_lock.commit().await.unwrap();
-        let first_result = waiting_request.await.unwrap();
-        assert!(first_result.error.is_none(), "{first_result:?}");
-        assert!(!first_result.deferred);
-        assert_eq!(state.hits.load(Ordering::SeqCst), 1);
+        assert_eq!(waiting_claim.await.unwrap(), None);
 
-        let next_checker = DnsheChecker::for_test_with_db(endpoint, interval, first_pool.clone());
-        let immediate_next = next_checker.check("taken.us.ci").await;
-        assert!(immediate_next.deferred);
-        assert_eq!(state.hits.load(Ordering::SeqCst), 1);
-
-        handle.abort();
+        let next_allowed_at_ms = sqlx::query_scalar::<_, i64>(
+            "SELECT next_allowed_at_ms FROM api_rate_limits WHERE scope = ?1",
+        )
+        .bind(DNSHE_RATE_LIMIT_SCOPE)
+        .fetch_one(&first_pool)
+        .await
+        .unwrap();
+        assert!(
+            next_allowed_at_ms >= release_started_ms + duration_millis(interval),
+            "stored deadline {next_allowed_at_ms} was calculated before lock release began at {release_started_ms}"
+        );
         first_pool.close().await;
         second_pool.close().await;
         let _ = std::fs::remove_file(&database_path);
